@@ -91,7 +91,7 @@ export default function App(): React.ReactElement {
           <section className="panel">
             <h2 className="panel__title">
               <span className="step-badge">2</span>
-              {tr(lang, 'step3')}
+              {tr(lang, 'step2Download')}
             </h2>
             {assets ? (
               <PosterExportPanel lang={lang} poster={poster} assets={assets} onToast={showToast} />

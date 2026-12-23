@@ -17,6 +17,7 @@ export const STRINGS: Record<string, { zh: string; en: string }> = {
   loadFailed: { zh: '素材加载失败，请检查网络后重试', en: 'Failed to load assets, please retry' },
   retry: { zh: '重试', en: 'Retry' },
   step1Poster: { zh: '选择海报', en: 'Choose a Poster' },
+  step2Download: { zh: 'Step 2 · 下载新年贺卡', en: 'Step 2 · Download Your Greeting' },
   downloadGifLite: { zh: '轻量 GIF (540p)', en: 'Lite GIF (540p)' },
   downloadPng: { zh: '下载 PNG (1080p)', en: 'Download PNG (1080p)' },
   downloadPngHd: { zh: '高清 PNG (2160p)', en: 'HD PNG (2160p)' },
