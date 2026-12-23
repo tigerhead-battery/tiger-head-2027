@@ -1,0 +1,127 @@
+[
+  {
+    "id": "dry-batteries",
+    "categoryName": "Dry Batteries",
+    "categoryNameZh": "干电池",
+    "posterImage": "assets/posters/dry-batteries.webp",
+    "fullImage": "assets/posters/dry-batteries-full.png",
+    "effect": "power",
+    "wire": {
+      "from": { "x": 664, "y": 959 },
+      "cp1": { "x": 897, "y": 1045 },
+      "cp2": { "x": 920, "y": 870 },
+      "to": { "x": 856, "y": 733 }
+    },
+    "digits": [
+      { "x": 516, "y": 209, "width": 258, "height": 492 },
+      { "x": 774, "y": 209, "width": 246, "height": 492 },
+      { "x": 1020, "y": 209, "width": 221, "height": 492 },
+      { "x": 1241, "y": 209, "width": 307, "height": 492 }
+    ],
+    "reflection": { "x": 516, "y": 713, "width": 1114, "height": 172 },
+    "skyRegions": [
+      { "x": 615, "y": 25, "width": 418, "height": 197 },
+      { "x": 1302, "y": 25, "width": 467, "height": 184 }
+    ]
+  },
+  {
+    "id": "automotive-batteries",
+    "categoryName": "Automotive Batteries",
+    "categoryNameZh": "汽车蓄电池",
+    "posterImage": "assets/posters/automotive-batteries.webp",
+    "fullImage": "assets/posters/automotive-batteries-full.png",
+    "effect": "power",
+    "wire": {
+      "from": { "x": 712, "y": 953 },
+      "cp1": { "x": 918, "y": 1022 },
+      "cp2": { "x": 860, "y": 900 },
+      "to": { "x": 781, "y": 700 }
+    },
+    "digits": [
+      { "x": 712, "y": 235, "width": 310, "height": 575 },
+      { "x": 1021, "y": 235, "width": 300, "height": 575 },
+      { "x": 1320, "y": 235, "width": 264, "height": 575 },
+      { "x": 1584, "y": 220, "width": 311, "height": 590 }
+    ],
+    "reflection": { "x": 700, "y": 827, "width": 1200, "height": 130 },
+    "skyRegions": [
+      { "x": 597, "y": 46, "width": 322, "height": 253 },
+      { "x": 1355, "y": 46, "width": 368, "height": 253 }
+    ]
+  },
+  {
+    "id": "portable-power-stations",
+    "categoryName": "Portable Power Stations",
+    "categoryNameZh": "户外储能",
+    "posterImage": "assets/posters/portable-power-stations.webp",
+    "fullImage": "assets/posters/portable-power-stations-full.png",
+    "effect": "power",
+    "wire": {
+      "from": { "x": 946, "y": 959 },
+      "cp1": { "x": 1057, "y": 1032 },
+      "cp2": { "x": 1060, "y": 850 },
+      "to": { "x": 1045, "y": 713 }
+    },
+    "digits": [
+      { "x": 577, "y": 200, "width": 225, "height": 349 },
+      { "x": 802, "y": 200, "width": 239, "height": 349 },
+      { "x": 1041, "y": 200, "width": 212, "height": 349 },
+      { "x": 1253, "y": 190, "width": 231, "height": 359 }
+    ],
+    "reflection": { "x": 570, "y": 549, "width": 915, "height": 230 },
+    "skyRegions": [
+      { "x": 422, "y": 28, "width": 282, "height": 148 },
+      { "x": 915, "y": 28, "width": 422, "height": 155 }
+    ]
+  },
+  {
+    "id": "clip-lights",
+    "categoryName": "Clip Lights",
+    "categoryNameZh": "夹子灯",
+    "posterImage": "assets/posters/clip-lights.webp",
+    "fullImage": "assets/posters/clip-lights-full.png",
+    "effect": "beam",
+    "beam": { "source": { "x": 450, "y": 303 }, "direction": 0.2, "angle": 0.4, "length": 1000 },
+    "digits": [
+      { "x": 563, "y": 267, "width": 211, "height": 296 },
+      { "x": 774, "y": 267, "width": 226, "height": 296 },
+      { "x": 1000, "y": 267, "width": 197, "height": 296 },
+      { "x": 1197, "y": 267, "width": 246, "height": 296 }
+    ],
+    "reflection": { "x": 560, "y": 563, "width": 890, "height": 70 },
+    "skyRegions": [
+      { "x": 422, "y": 14, "width": 282, "height": 169 },
+      { "x": 915, "y": 14, "width": 493, "height": 169 }
+    ]
+  },
+  {
+    "id": "fans",
+    "categoryName": "Fans",
+    "categoryNameZh": "风扇",
+    "posterImage": "assets/posters/fans.webp",
+    "fullImage": "assets/posters/fans-full.png",
+    "effect": "cloud",
+    "cloudRegion": { "x": 612, "y": 127, "width": 900, "height": 310 },
+    "fanOutlet": { "x": 542, "y": 176 },
+    "windRegion": { "x": 540, "y": 140, "width": 880, "height": 420 },
+    "skyRegions": [
+      { "x": 760, "y": 14, "width": 120, "height": 99 },
+      { "x": 1167, "y": 14, "width": 120, "height": 99 }
+    ]
+  },
+  {
+    "id": "fufu-makers",
+    "categoryName": "Fufu Makers",
+    "categoryNameZh": "Fufu机",
+    "posterImage": "assets/posters/fufu-makers.webp",
+    "fullImage": "assets/posters/fufu-makers-full.png",
+    "effect": "steam",
+    "steamRegion": { "x": 758, "y": 34, "width": 1126, "height": 609 },
+    "steamSource": { "x": 1400, "y": 677 },
+    "skyRegions": [
+      { "x": 23, "y": 0, "width": 115, "height": 103 },
+      { "x": 597, "y": 23, "width": 161, "height": 103 },
+      { "x": 1722, "y": 11, "width": 161, "height": 92 }
+    ]
+  }
+]

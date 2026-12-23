@@ -54,7 +54,7 @@ npm run test                             # Playwright 测试（需可用的浏�
 
 `.github/workflows/deploy.yml` 已配置：推送到 `main` 分支自动构建并发布到 Pages。
 目标组织账号：`tigerhead-battery`（新仓库 `tiger-head-2027`，与旧站 `christmas-page` 互不覆盖）。
-发布地址：`https://tigerhead-battery.github.io/tiger-head-2027/`
+发布地址：`https://tigerhead-battery.github.io/tiger-head-2027/`（✅ 已于 2026-12-23 上线并验证）
 构建时以仓库名作为子路径（`BASE_PATH=/<repo>/`），本地覆盖可用：
 
 ```bash

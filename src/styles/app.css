@@ -337,6 +337,15 @@ body {
   display: block;
 }
 
+.preview-stage--wide {
+  aspect-ratio: 16 / 9;
+}
+
+.preview-stage--wide.preview-stage--fullscreen canvas {
+  width: min(100vw, calc(100vh * 16 / 9));
+  height: min(100vh, calc(100vw * 9 / 16));
+}
+
 .preview-stage--fullscreen {
   border-radius: 0;
   border: none;

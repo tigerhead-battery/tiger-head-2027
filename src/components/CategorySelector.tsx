@@ -1,5 +1,5 @@
 import React from 'react';
-import { CATEGORIES } from '../data/categories';
+import type { CategoryMeta } from '../types';
 import { CategoryIcon } from './CategoryIcon';
 import type { Lang } from '../data/i18n';
 
@@ -7,12 +7,13 @@ interface Props {
   lang: Lang;
   selected: string;
   onSelect: (categoryId: string) => void;
+  categories: CategoryMeta[];
 }
 
-export function CategorySelector({ lang, selected, onSelect }: Props): React.ReactElement {
+export function CategorySelector({ lang, selected, onSelect, categories }: Props): React.ReactElement {
   return (
     <div className="category-grid">
-      {CATEGORIES.map((c) => (
+      {categories.map((c) => (
         <button
           key={c.id}
           type="button"
