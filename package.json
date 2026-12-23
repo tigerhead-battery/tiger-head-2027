@@ -1,0 +1,32 @@
+{
+  "name": "tiger-head-2027",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Tiger Head Battery 2027 New Year Greeting Card Maker",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "playwright test",
+    "test:install": "playwright install chromium"
+  },
+  "dependencies": {
+    "animal-island-ui": "^4.1.1",
+    "gifenc": "^1.0.3",
+    "gsap": "^3.13.0",
+    "mp4-muxer": "^5.2.1",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.57.0",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.2.7",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^5.1.2",
+    "playwright-core": "^1.66.1",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.2"
+  }
+}

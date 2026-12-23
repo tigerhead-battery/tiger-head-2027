@@ -1,0 +1,6 @@
+node_modules/
+dist/
+shots/
+export-check/
+*.log
+.DS_Store
