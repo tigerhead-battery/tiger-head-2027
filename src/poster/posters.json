@@ -85,7 +85,7 @@
     "bgImage": "assets/posters/clip-lights.webp",
     "fullImage": "assets/posters/clip-lights-full.png",
     "effect": "beam",
-    "beam": { "source": { "x": 450, "y": 303 }, "direction": 0.2, "angle": 0.4, "length": 1000 },
+    "beam": { "source": { "x": 610, "y": 490 }, "direction": 0.1, "angle": 0.62, "length": 1300 },
     "digits": [
       { "x": 563, "y": 267, "width": 211, "height": 296 },
       { "x": 774, "y": 267, "width": 226, "height": 296 },

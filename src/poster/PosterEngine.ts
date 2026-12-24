@@ -185,13 +185,14 @@ function getVeil(): HTMLCanvasElement {
   c.width = POSTER_W;
   c.height = POSTER_H;
   const ctx = c.getContext('2d')!;
-  const edge = ctx.createLinearGradient(420, 0, 540, 0);
+  // soft left edge starting just right of the lamp (lamp stays visible)
+  const edge = ctx.createLinearGradient(560, 0, 690, 0);
   edge.addColorStop(0, 'rgba(8,12,34,0)');
   edge.addColorStop(1, 'rgba(8,12,34,1)');
   ctx.fillStyle = edge;
   ctx.fillRect(0, 0, POSTER_W, POSTER_H);
   ctx.fillStyle = '#080c22';
-  ctx.fillRect(540, 0, POSTER_W - 540, POSTER_H);
+  ctx.fillRect(690, 0, POSTER_W - 690, POSTER_H);
   veilCache = { w: POSTER_W, h: POSTER_H, canvas: c };
   return c;
 }
@@ -215,6 +216,10 @@ function renderBeam(
   const vctx = veil.getContext('2d')!;
   vctx.drawImage(getVeil(), 0, 0);
   const len = beam.length * Math.max(0.001, reach);
+  // the veil cut overshoots the visible beam so the far digits fully clear
+  const cutLen = len * 1.22;
+  const cutTipX = beam.source.x + Math.cos(beam.direction) * cutLen;
+  const cutTipY = beam.source.y + Math.sin(beam.direction) * cutLen;
   const tipX = beam.source.x + Math.cos(beam.direction) * len;
   const tipY = beam.source.y + Math.sin(beam.direction) * len;
   vctx.save();
@@ -222,15 +227,15 @@ function renderBeam(
   vctx.filter = 'blur(14px)';
   const a0 = beam.direction - beam.angle / 2;
   const a1 = beam.direction + beam.angle / 2;
-  const grad = vctx.createLinearGradient(beam.source.x, beam.source.y, tipX, tipY);
+  const grad = vctx.createLinearGradient(beam.source.x, beam.source.y, cutTipX, cutTipY);
   grad.addColorStop(0, 'rgba(0,0,0,1)');
-  grad.addColorStop(Math.min(1, Math.max(0.05, reach - 0.08)), 'rgba(0,0,0,1)');
+  grad.addColorStop(0.96, 'rgba(0,0,0,1)');
   grad.addColorStop(1, 'rgba(0,0,0,0)');
   vctx.fillStyle = grad;
   vctx.beginPath();
   vctx.moveTo(beam.source.x, beam.source.y);
-  vctx.lineTo(beam.source.x + Math.cos(a0) * len, beam.source.y + Math.sin(a0) * len);
-  vctx.lineTo(beam.source.x + Math.cos(a1) * len, beam.source.y + Math.sin(a1) * len);
+  vctx.lineTo(beam.source.x + Math.cos(a0) * cutLen, beam.source.y + Math.sin(a0) * cutLen);
+  vctx.lineTo(beam.source.x + Math.cos(a1) * cutLen, beam.source.y + Math.sin(a1) * cutLen);
   vctx.closePath();
   vctx.fill();
   vctx.restore();
