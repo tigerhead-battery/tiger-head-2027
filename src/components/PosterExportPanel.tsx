@@ -6,7 +6,6 @@ import { checkMp4Support } from '../export/exportMP4';
 import {
   exportPosterGIF,
   exportPosterMP4,
-  downloadPosterCover,
   gifFileName,
   mp4FileName,
   type ExportHandle,
@@ -93,9 +92,6 @@ export function PosterExportPanel({ lang, poster, assets, onToast }: Props): Rea
           onClick={() => void runJob('mp4')}
         >
           {tr(lang, 'downloadMp4')}
-        </Button>
-        <Button size="large" disabled={busy} onClick={() => void downloadPosterCover(poster).catch((e) => onToast(String(e?.message ?? e)))}>
-          {tr(lang, 'downloadCover')}
         </Button>
       </div>
 
