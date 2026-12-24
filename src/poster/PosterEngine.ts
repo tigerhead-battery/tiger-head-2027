@@ -371,14 +371,7 @@ function renderPower(
 
   const lights = prepared.map((_, i) => digitLight(t, i));
 
-  // dim marquee structure (tubes / frame / stands stay structural)
-  for (let i = 0; i < prepared.length; i++) {
-    const p = prepared[i];
-    ctx.save();
-    ctx.globalAlpha = 0.9;
-    ctx.drawImage(p.dimBody, p.layer.x, p.layer.y);
-    ctx.restore();
-  }
+  // no dark silhouette at all — the digits exist only through their bulbs
 
   // soft golden reflections share the same brightness progress
   ctx.save();
