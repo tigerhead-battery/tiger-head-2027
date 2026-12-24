@@ -189,7 +189,7 @@ function buildUnlit(img: HTMLImageElement): HTMLCanvasElement {
   const ctx = c.getContext('2d')!;
   ctx.drawImage(img, 0, 0);
   ctx.globalCompositeOperation = 'multiply';
-  ctx.fillStyle = '#39415f';
+  ctx.fillStyle = '#465272';
   ctx.fillRect(0, 0, c.width, c.height);
   ctx.globalCompositeOperation = 'destination-in';
   ctx.drawImage(img, 0, 0);
@@ -276,9 +276,9 @@ function digitLight(t: number, i: number): number {
   const ramp = easeOutCubic(seg(t, start, start + 0.55));
   const dim = seg(t, 7.75, RESET_END);
   let k = ramp * (1 - dim);
-  // short low-amplitude warm-up right after ignition, then stable
+  // gentle warm-up breath right after ignition — smooth, never twitchy
   if (ramp > 0 && ramp < 1) {
-    k *= 0.82 + 0.18 * Math.sin(t * 38 + i * 9);
+    k *= 0.93 + 0.07 * Math.sin(t * 9 + i * 2.1);
   }
   return Math.max(0, k);
 }
@@ -306,7 +306,7 @@ function renderPower(
   // unlit structure
   for (let i = 0; i < prepared.length; i++) {
     const p = prepared[i];
-    const a = 0.5 * (1 - lights[i]);
+    const a = 0.3 * (1 - lights[i]);
     if (a > 0.02) {
       ctx.save();
       ctx.globalAlpha = a;
