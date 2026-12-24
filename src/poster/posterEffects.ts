@@ -185,12 +185,13 @@ export function drawCloudWisps(
   t: number,
   region: Rect,
   seed: number,
+  duration = 6,
 ): void {
   const rnd = mulberry32(hashSeed(seed, 'cloudwisp'));
   const soft = softCircleSprite(96);
   ctx.save();
   for (let i = 0; i < 14; i++) {
-    const speed = 8 + rnd() * 14;
+    const speed = (8 + rnd() * 14) * (6 / duration);
     const span = region.width + 200;
     const cycle = ((t * speed + rnd() * 2000) % span) - 100;
     const x = region.x + cycle;
@@ -212,13 +213,16 @@ export function drawSteamWisps(
   region: Rect,
   source: Point,
   seed: number,
+  duration = 6,
 ): void {
   const rnd = mulberry32(hashSeed(seed, 'steamwisp'));
   const soft = softCircleSprite(80);
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
   for (let i = 0; i < 16; i++) {
-    const cycle = ((t * (0.06 + rnd() * 0.08) + rnd()) % 1);
+    // loop-safe: every wisp completes an integer number of rises per loop
+    const speed = 1 + Math.floor(rnd() * 2);
+    const cycle = ((t / duration) * speed + rnd()) % 1;
     const sx = source.x + (rnd() - 0.5) * region.width * 0.7;
     const x = sx + Math.sin(t * 0.5 + rnd() * 6) * 26 * cycle;
     const y = source.y - cycle * (source.y - region.y - 20);

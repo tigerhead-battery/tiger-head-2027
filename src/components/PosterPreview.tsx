@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from 'animal-island-ui';
 import type { PosterAssets, PosterConfig } from '../poster/types';
 import { renderPosterFrame, POSTER_W, POSTER_H } from '../poster/PosterEngine';
+import { POSTER_DURATION } from '../poster/PosterEngine';
 import { wrapTime } from '../renderer/Timeline';
 import { tr, type Lang } from '../data/i18n';
 
@@ -45,7 +46,7 @@ export function PosterPreview({
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
       ctx.setTransform(canvas.width / POSTER_W, 0, 0, canvas.height / POSTER_H, 0, 0);
-      renderPosterFrame(ctx, wrapTime(t), poster, assets);
+      renderPosterFrame(ctx, wrapTime(t, POSTER_DURATION), poster, assets);
       dirtyRef.current = false;
     },
     [poster, assets],
@@ -76,7 +77,7 @@ export function PosterPreview({
       lastTickRef.current = now;
       if (document.hidden) return;
       if (playingRef.current) {
-        timeRef.current = wrapTime(timeRef.current + Math.min(dt, 0.1));
+        timeRef.current = wrapTime(timeRef.current + Math.min(dt, 0.1), POSTER_DURATION);
         draw(timeRef.current);
       } else if (dirtyRef.current) {
         draw(timeRef.current);

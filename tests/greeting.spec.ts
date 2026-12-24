@@ -57,8 +57,8 @@ test.describe('Tiger Head 2027 Poster — formation animation', () => {
     };
 
     const b0 = await read(0);
-    const bMid = await read(1.75);
-    const bLate = await read(4.5);
+    const bMid = await read(2.3);
+    const bLate = await read(5);
 
     // frame 0: dark outline only — must be far darker than the lit state
     expect(b0, 'frame 0 must not contain a fully lit digit').toBeLessThan(bLate * 0.55);

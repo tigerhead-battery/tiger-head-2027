@@ -102,6 +102,7 @@ export function drawTwinklingStars(
   seed: number,
   count: number,
   alpha = 1,
+  duration = 6,
 ): void {
   if (alpha <= 0) return;
   const rnd = mulberry32(seed ^ 0x9e3779b9);
@@ -111,7 +112,8 @@ export function drawTwinklingStars(
       x: area.x + rnd() * area.width,
       y: area.y + rnd() * area.height,
       phase: rnd() * Math.PI * 2,
-      speed: 0.8 + rnd() * 1.6,
+      // integer cycles per loop → the field is perfectly loop-closed
+      speed: (1 + Math.floor(rnd() * 3)) * ((Math.PI * 2) / duration),
       size: 6 + rnd() * 14,
     });
   }

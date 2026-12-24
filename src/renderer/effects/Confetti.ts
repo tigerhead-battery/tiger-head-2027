@@ -7,6 +7,7 @@ export function drawConfetti(
   seed: number,
   count: number,
   alpha: number,
+  duration = 6,
   area = { x: 0, y: 0, width: 1080, height: 820 },
 ): void {
   if (alpha <= 0.01) return;
@@ -14,9 +15,11 @@ export function drawConfetti(
   const colors = ['#FFD666', '#FFF0C0', '#FF9D36', '#F5C85C'];
   ctx.save();
   ctx.lineCap = 'round';
+  const span = area.height + 160;
   for (let i = 0; i < count; i++) {
-    const fallSpeed = 26 + rnd() * 40;
-    const cycle = ((t * fallSpeed + rnd() * 2000) % (area.height + 160)) - 80;
+    // integer falls per loop → positions are identical at t=0 and t=duration
+    const falls = 1 + Math.floor(rnd() * 3);
+    const cycle = ((t / duration) * falls * span + rnd() * 2000) % span - 80;
     const x = area.x + rnd() * area.width + Math.sin(t * (0.6 + rnd()) + rnd() * 6) * 26;
     const y = area.y + cycle;
     if (y < -40 || y > area.y + area.height + 40) continue;
