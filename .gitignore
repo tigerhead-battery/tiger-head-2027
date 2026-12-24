@@ -4,3 +4,7 @@ shots/
 export-check/
 *.log
 .DS_Store
+
+production/renders/masters/
+production/downloads/
+production/reviews/

@@ -11,11 +11,11 @@ import { hashSeed, mulberry32 } from '../utils/prng';
 import { softCircleSprite, starSprite } from '../renderer/effects/Particles';
 
 export { POSTER_W, POSTER_H };
-/** 8-second loop: 0–0.6 setup · 0.6–1.5 activate · 1.5–4.2 form · 4.2–6.6 hold · 6.6–8 reset */
+/** 8-second loop: 0–0.6 setup · 0.6–1.5 activate · 1.5–4.2 form · 4.2–7.7 hold · 7.7–8 quick soft out */
 export const POSTER_DURATION = 8;
 
-const RESET_START = 6.6;
-const RESET_END = 7.9;
+const RESET_START = 7.65;
+const RESET_END = 7.97;
 
 /* ------------------------------------------------------------------ */
 /* smooth threshold reveal (no block artifacts)                        */
@@ -274,7 +274,7 @@ function digitLight(t: number, i: number): number {
   // first digit ignites when the energy pulse arrives (~1.75s)
   const start = 1.75 + i * 0.55;
   const ramp = easeOutCubic(seg(t, start, start + 0.55));
-  const dim = seg(t, RESET_START + 0.15, RESET_END);
+  const dim = seg(t, 7.75, RESET_END);
   let k = ramp * (1 - dim);
   // short low-amplitude warm-up right after ignition, then stable
   if (ramp > 0 && ramp < 1) {
@@ -547,14 +547,14 @@ function renderBeam(
   const s = VEIL_SCALE;
   ctx.drawImage(assets.bg, 0, 0, POSTER_W, POSTER_H + 1);
 
-  // single light envelope: extend 0.7–4.0s, retract 7.1–7.95s
-  const reach = easeInOutCubic(seg(t, 0.7, 4.0)) * (1 - easeInOutCubic(seg(t, 7.1, 7.95)));
+  // single light envelope: extend 0.7–4.0s, quick soft retract at loop end
+  const reach = easeInOutCubic(seg(t, 0.7, 4.0)) * (1 - easeInOutCubic(seg(t, RESET_START, RESET_END)));
 
   // ambient fill light: recovers the remaining dark area once the direct
   // beam finished its main pass. Fades in 4.2–5.2s, holds, fades 6.6–7.5s
   // BEFORE the direct beam retracts.
   const ambientIn = easeInOutCubic(seg(t, 4.2, 5.2));
-  const ambientOut = 1 - easeInOutCubic(seg(t, RESET_START, 7.5));
+  const ambientOut = 1 - easeInOutCubic(seg(t, 7.55, RESET_END));
   const ambientLight = ambientIn * ambientOut;
   const veilOpacity = 0.92 * (1 - ambientLight);
 
