@@ -236,7 +236,7 @@ interface PowerDigit {
 
 const powerCache = new WeakMap<DigitLayer, PowerDigit>();
 
-/** Split a marquee digit into dim structure + bulb-only sprite. */
+/** Split a marquee digit into its physical frame (kept hue, unlit) and bulbs. */
 function splitBulbs(img: HTMLImageElement): { dimBody: HTMLCanvasElement; bulbs: HTMLCanvasElement } {
   const w = img.width;
   const h = img.height;
@@ -272,16 +272,16 @@ function splitBulbs(img: HTMLImageElement): { dimBody: HTMLCanvasElement; bulbs:
       bulbData.data[i + 1] = g;
       bulbData.data[i + 2] = b;
       bulbData.data[i + 3] = a;
-      // structure gets a dim unlit glass dot in their place
-      dimData.data[i] = 42;
-      dimData.data[i + 1] = 34;
-      dimData.data[i + 2] = 30;
+      // frame gets a dark unlit glass dot in their place (kept hue)
+      dimData.data[i] = 46;
+      dimData.data[i + 1] = 30;
+      dimData.data[i + 2] = 24;
       dimData.data[i + 3] = a;
     } else {
-      // dim version of the tube / frame / stand structure
-      dimData.data[i] = Math.round(r * 0.3 + 18);
-      dimData.data[i + 1] = Math.round(g * 0.28 + 14);
-      dimData.data[i + 2] = Math.round(b * 0.28 + 12);
+      // physical frame: dark maroon tube / bronze edge — hue preserved
+      dimData.data[i] = Math.round(r * 0.42 + 8);
+      dimData.data[i + 1] = Math.round(g * 0.36 + 6);
+      dimData.data[i + 2] = Math.round(b * 0.36 + 6);
       dimData.data[i + 3] = a;
     }
   }
@@ -371,7 +371,15 @@ function renderPower(
 
   const lights = prepared.map((_, i) => digitLight(t, i));
 
-  // no dark silhouette at all — the digits exist only through their bulbs
+  // physical lamp frame stays visible (dark maroon tubes, bronze edge)
+  for (let i = 0; i < prepared.length; i++) {
+    const p = prepared[i];
+    const kBody = clamp01((lights[i] - 0.25) / 0.75);
+    ctx.save();
+    ctx.globalAlpha = 1 - kBody * 0.85;
+    ctx.drawImage(p.dimBody, p.layer.x, p.layer.y);
+    ctx.restore();
+  }
 
   // soft golden reflections share the same brightness progress
   ctx.save();
