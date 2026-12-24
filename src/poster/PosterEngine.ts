@@ -1,183 +1,23 @@
 import { drawBulbs } from './marquee';
-import type { DigitLayer, PosterAssets, PosterConfig } from './types';
+import { drawFanWeather } from './fanWeather';
+import type { PosterAssets, PosterConfig } from './types';
 import { POSTER_W, POSTER_H } from './types';
-import { drawEnergyFlow, drawBeamDust, drawCloudWisps, drawSteamWisps } from './posterEffects';
-import { drawFireworks, drawTwinklingStars } from '../renderer/effects/Fireworks';
+import { drawEnergyFlow, drawBeamDust } from './posterEffects';
+import { drawTwinklingStars } from '../renderer/effects/Fireworks';
 import { drawConfetti } from '../renderer/effects/Confetti';
-import { drawWindStreaks } from '../renderer/effects/Wind';
-import { drawFxOnce, drawFxLoop } from './fxSprites';
-import { fxLumaCanvas, type FxSprite } from './fxSprites';
-import { seg, clamp01, easeOutCubic, easeInOutCubic } from '../renderer/Timeline';
-import { hashSeed, mulberry32 } from '../utils/prng';
-import { softCircleSprite, starSprite, cloudPuffSprites } from '../renderer/effects/Particles';
+import { drawFxOnce } from './fxSprites';
+import { drawFufu } from './fufu';
+import { seg, easeInOutCubic } from '../renderer/Timeline';
+import { hashSeed } from '../utils/prng';
+import { softCircleSprite, starSprite } from '../renderer/effects/Particles';
+
+import { DESIGN_DURATION as POSTER_DURATION, designTime } from './posterTiming';
 
 export { POSTER_W, POSTER_H };
-/** 8-second loop: 0–0.6 setup · 0.6–1.5 activate · 1.5–4.2 form · 4.2–7.7 hold · 7.7–8 quick soft out */
-export const POSTER_DURATION = 8;
+export { PLAYBACK_DURATION as POSTER_DURATION } from './posterTiming';
 
 const RESET_START = 7.65;
 const RESET_END = 7.97;
-
-/* ------------------------------------------------------------------ */
-/* smooth threshold reveal (no block artifacts)                        */
-/* ------------------------------------------------------------------ */
-
-interface AssemblyDigit {
-  layer: DigitLayer;
-  canvas: HTMLCanvasElement;
-  actx: CanvasRenderingContext2D;
-  base: Uint8ClampedArray;
-  threshold: Float32Array;
-  imageData: ImageData;
-  scale: number;
-}
-
-/** Bilinear-interpolated value noise (continuous, no squares). */
-function smoothNoise(gw: number, gh: number, seed: number): Float32Array {
-  const rnd = mulberry32(seed);
-  const grid = new Float32Array(gw * gh);
-  for (let i = 0; i < grid.length; i++) grid[i] = rnd();
-  const out = new Float32Array(gw * gh);
-  // two passes of 3-tap smoothing make it organic
-  for (let pass = 0; pass < 2; pass++) {
-    const src = new Float32Array(out.map((_, i) => grid[i]));
-    for (let y = 0; y < gh; y++) {
-      for (let x = 0; x < gw; x++) {
-        const i = y * gw + x;
-        const l = src[y * gw + Math.max(0, x - 1)];
-        const r = src[y * gw + Math.min(gw - 1, x + 1)];
-        const u = src[Math.max(0, y - 1) * gw + x];
-        const d = src[Math.min(gh - 1, y + 1) * gw + x];
-        out[i] = (src[i] * 4 + l + r + u + d) / 8;
-      }
-    }
-    grid.set(out);
-  }
-  return out;
-}
-
-function buildThreshold(w: number, h: number, seed: number, dirX: number, dirY: number): Float32Array {
-  const gw = Math.max(6, Math.round(w / 26));
-  const gh = Math.max(6, Math.round(h / 26));
-  const noise = smoothNoise(gw, gh, seed);
-  const th = new Float32Array(w * h);
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const gx = Math.min(gw - 1, Math.floor((x / w) * gw));
-      const gy = Math.min(gh - 1, Math.floor((y / h) * gh));
-      const n = noise[gy * gw + gx];
-      const dir = dirX * (x / w) + dirY * (y / h);
-      th[y * w + x] = dir * 0.72 + n * 0.28;
-    }
-  }
-  return th;
-}
-
-const assemblyCache = new WeakMap<DigitLayer, AssemblyDigit>();
-
-interface SteamDigit extends AssemblyDigit {
-  density?: Float32Array;
-}
-
-/** Assembly digit with real-smoke density sampled from a sprite tile. */
-function prepareSteamDigit(
-  layer: DigitLayer,
-  seed: number,
-  fx: FxSprite | undefined,
-  index: number,
-): SteamDigit {
-  const d = prepareAssembly(layer, seed, 0, -1, 0.6) as SteamDigit;
-  if (d.density === undefined && fx) {
-    const tileIndex = Math.floor(
-      mulberry32(hashSeed(seed, 'tile', index))() * fx.meta.frameCount,
-    );
-    const tile = fxLumaCanvas(fx, tileIndex);
-    const w = d.imageData.width;
-    const h = d.imageData.height;
-    const c = document.createElement('canvas');
-    c.width = w;
-    c.height = h;
-    const cc = c.getContext('2d')!;
-    cc.drawImage(tile, 0, 0, w, h);
-    const data = cc.getImageData(0, 0, w, h).data;
-    const dens = new Float32Array(w * h);
-    for (let p = 0; p < dens.length; p++) dens[p] = data[p * 4] / 255;
-    d.density = dens;
-  }
-  return d;
-}
-
-function prepareAssembly(layer: DigitLayer, seed: number, dirX: number, dirY: number, scale = 1): AssemblyDigit {
-  let d = assemblyCache.get(layer);
-  if (d) return d;
-  const w = Math.max(2, Math.round(layer.img.width * scale));
-  const h = Math.max(2, Math.round(layer.img.height * scale));
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const actx = canvas.getContext('2d')!;
-  actx.drawImage(layer.img, 0, 0, w, h);
-  const imageData = actx.getImageData(0, 0, w, h);
-  const base = new Uint8ClampedArray(imageData.data);
-  d = {
-    layer,
-    canvas,
-    actx,
-    base,
-    threshold: buildThreshold(w, h, seed, dirX, dirY),
-    imageData,
-    scale,
-  };
-  assemblyCache.set(layer, d);
-  return d;
-}
-
-/** Draw the digit with per-pixel smooth reveal; progress 0..1. */
-function drawReveal(
-  ctx: CanvasRenderingContext2D,
-  d: AssemblyDigit,
-  progress: number,
-  xOff: number,
-  yOff: number,
-  alpha: number,
-  t = 0,
-): void {
-  if (alpha <= 0.01) return;
-  const { base, threshold, imageData } = d;
-  const out = imageData.data;
-  const sharp = 16;
-  const p = progress;
-  const dens = (d as SteamDigit).density;
-  const w = imageData.width;
-  const h = imageData.height;
-  const off = dens ? Math.floor((t / POSTER_DURATION) * h) % h : 0;
-  // density influence fades after formation → restore original texture
-  const mixW = 0.55 * (1 - seg(t, 4.8, 5.5));
-  for (let y = 0; y < h; y++) {
-    const drow = dens ? ((y - off + h) % h) * w : 0;
-    const row = y * w;
-    for (let x = 0; x < w; x++) {
-      const i = row + x;
-      const rel = (p - threshold[i]) * sharp;
-      let k = rel <= 0 ? 0 : rel >= 1 ? 1 : rel;
-      if (dens && k > 0 && mixW > 0.001) {
-        k *= 1 - mixW + mixW * dens[drow + x];
-      }
-      const o = i * 4;
-      out[o] = base[o];
-      out[o + 1] = base[o + 1];
-      out[o + 2] = base[o + 2];
-      out[o + 3] = base[o + 3] * k;
-    }
-  }
-  d.actx.putImageData(imageData, 0, 0);
-  const dw = d.layer.img.width;
-  const dh = d.layer.img.height;
-  ctx.save();
-  ctx.globalAlpha = alpha;
-  ctx.drawImage(d.canvas, 0, 0, dw * d.scale, dh * d.scale, d.layer.x + xOff, d.layer.y + yOff, dw, dh);
-  ctx.restore();
-}
 
 /* ------------------------------------------------------------------ */
 function renderPower(
@@ -215,93 +55,6 @@ function renderPower(
 /* cloud — fog bank covers the digits, wind blows it away to reveal them */
 /* ------------------------------------------------------------------ */
 
-interface FogBlob {
-  x: number;
-  y: number;
-  scale: number;
-  sprite: number;
-  threshold: number;
-  swayPhase: number;
-  swayAmp: number;
-  flyAngle: number;
-  flySpeed: number;
-  spin: number;
-  stagger: number;
-}
-
-let fogFieldCache: FogBlob[] | null = null;
-
-function buildFogField(seed: number): FogBlob[] {
-  if (fogFieldCache) return fogFieldCache;
-  const rnd = mulberry32(hashSeed(seed, 'fog'));
-  const blobs: FogBlob[] = [];
-  // cover the digit region (x 760–1980, y 120–620) with overlapping puffs
-  const cols = 9;
-  const rows = 4;
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      const x = 700 + (c / (cols - 1)) * 1240 + (rnd() - 0.5) * 90;
-      const y = 160 + (r / (rows - 1)) * 420 + (rnd() - 0.5) * 70;
-      const xnorm = clamp01((x - 700) / 1240);
-      blobs.push({
-        x,
-        y,
-        scale: 1.6 + rnd() * 1.4,
-        sprite: Math.floor(rnd() * 3),
-        threshold: xnorm * 0.82 + rnd() * 0.14,
-        swayPhase: rnd() * Math.PI * 2,
-        swayAmp: 2 + rnd() * 3,
-        flyAngle: -0.28 + rnd() * 0.5,
-        flySpeed: 700 + rnd() * 620,
-        spin: (rnd() - 0.5) * 1.2,
-        stagger: (1 - xnorm) * 0.55,
-      });
-    }
-  }
-  // extra wisps filling gaps
-  for (let i = 0; i < 12; i++) {
-    const x = 780 + rnd() * 1150;
-    const y = 150 + rnd() * 440;
-    const xnorm = clamp01((x - 760) / 1180);
-    blobs.push({
-      x,
-      y,
-      scale: 0.8 + rnd() * 0.9,
-      sprite: Math.floor(rnd() * 3),
-      threshold: xnorm * 0.82 + rnd() * 0.14,
-      swayPhase: rnd() * Math.PI * 2,
-      swayAmp: 1.5 + rnd() * 2.5,
-      flyAngle: -0.3 + rnd() * 0.55,
-      flySpeed: 640 + rnd() * 560,
-      spin: (rnd() - 0.5) * 1.4,
-      stagger: (1 - xnorm) * 0.55,
-    });
-  }
-  fogFieldCache = blobs;
-  return blobs;
-}
-
-function drawFogBlob(
-  ctx: CanvasRenderingContext2D,
-  sprite: HTMLCanvasElement,
-  b: FogBlob,
-  x: number,
-  y: number,
-  scale: number,
-  alpha: number,
-  rotation: number,
-): void {
-  if (alpha <= 0.01) return;
-  const w = sprite.width * scale;
-  const h = sprite.height * scale;
-  ctx.save();
-  ctx.globalAlpha = Math.min(1, Math.max(0, alpha));
-  ctx.translate(x, y);
-  if (rotation) ctx.rotate(rotation);
-  ctx.drawImage(sprite, -w / 2, -h / 2, w, h);
-  ctx.restore();
-}
-
 function renderCloud(
   ctx: CanvasRenderingContext2D,
   t: number,
@@ -310,45 +63,7 @@ function renderCloud(
 ): void {
   const seed = hashSeed(config.id);
   ctx.drawImage(assets.bg, 0, 0, POSTER_W, POSTER_H + 1);
-  const sprites = cloudPuffSprites();
-  const blobs = buildFogField(seed);
-
-  // fog bank: arrival (7.0–7.97 from the left) → cover → erosion (1.4–3.4)
-  const erosion = easeOutCubic(seg(t, 1.4, 3.4));
-  for (const b of blobs) {
-    const sprite = sprites[b.sprite];
-    // arrival: slide in from the left with stagger, then stay as the new cover
-    const arriveK = easeOutCubic(seg(t, 6.9 + b.stagger * 0.4, 7.45 + b.stagger * 0.4));
-    if (t >= 6.9) {
-      const ax = b.x - (1 - arriveK) * 760;
-      drawFogBlob(ctx, sprite, b, ax, b.y, b.scale, Math.max(0.15, arriveK) * 0.97, 0);
-      continue;
-    }
-    if (erosion <= b.threshold) {
-      // covered state: gentle billow
-      const sx = b.x + Math.sin(t * 0.8 + b.swayPhase) * b.swayAmp;
-      const sy = b.y + Math.cos(t * 0.6 + b.swayPhase * 1.3) * b.swayAmp * 0.6;
-      drawFogBlob(ctx, sprite, b, sx, sy, b.scale, 0.97, 0);
-    } else {
-      // blown away: accelerate right + up, fade out
-      const age = erosion - b.threshold;
-      const k = age / 0.5;
-      if (k >= 1) continue;
-      const dist = b.flySpeed * age * (1 + age * 2.6);
-      const x = b.x + Math.cos(b.flyAngle) * dist + k * k * 130;
-      const y = b.y + Math.sin(b.flyAngle) * dist - k * k * 60;
-      const alpha = (1 - k) * (1 - k) * 0.96;
-      drawFogBlob(ctx, sprite, b, x, y, b.scale * (1 + k * 0.7), alpha, b.spin * k);
-    }
-  }
-
-  // clean airflow lines from the fan outlet
-  if (config.fanOutlet && config.windRegion) {
-    const windEnv = seg(t, 0.6, 1.2) * (1 - seg(t, 2.9, 3.6));
-    if (windEnv > 0.01) {
-      drawWindStreaks(ctx, t, config.fanOutlet, config.windRegion, windEnv, seed);
-    }
-  }
+  drawFanWeather(ctx, assets.bg, t);
 
   const fwAlpha = seg(t, 4.2, 4.6) * (1 - seg(t, 6.4, 7.6));
   for (const region of config.skyRegions) {
@@ -368,60 +83,7 @@ function renderSteam(
   assets: PosterAssets,
 ): void {
   const seed = hashSeed(config.id);
-  ctx.drawImage(assets.bg, 0, 0, POSTER_W, POSTER_H + 1);
-
-  const src = config.steamSource ?? { x: 900, y: 760 };
-  const reset = seg(t, RESET_START, RESET_END);
-  const fadeReset = 1 - reset;
-
-  // Layer 1 — real steam rising from the hot food in the bowl
-  const bowlFx = assets.fx['steam-bowl'];
-  if (bowlFx) {
-    const ramp = seg(t, 0, 0.9);
-    const bob = Math.sin((t / POSTER_DURATION) * Math.PI * 4) * 6;
-    const bw = 420;
-    const bh = bw * 0.56;
-    drawFxLoop(ctx, bowlFx, t, src.x - bw / 2, src.y - bh * 0.78 + bob, bw, bh, 0.5 * ramp * fadeReset, 'lighter');
-  }
-
-  // Layer 2 — transition plumes drifting up toward the digit zone
-  const wispsFx = assets.fx['steam-wisps'];
-  if (wispsFx) {
-    const env = seg(t, 0.8, 1.6) * fadeReset;
-    const drift = ((t / POSTER_DURATION) * 2 * 70) % 70;
-    drawFxLoop(ctx, wispsFx, t * 0.8, src.x - 260, src.y - 430 - drift, 300, 169, 0.34 * env, 'lighter');
-    // mirrored plume with a different speed and scale
-    ctx.save();
-    ctx.translate(src.x + 150, src.y - 520 - drift * 1.4);
-    ctx.scale(-1.15, 1.15);
-    drawFxLoop(ctx, wispsFx, t * 0.65, 0, 0, 260, 146, 0.26 * env, 'lighter');
-    ctx.restore();
-  }
-
-  // Layer 3 — original steam digits forming with real smoke density inside
-  const prepared = assets.digits.map((layer, i) => ({
-    d: prepareSteamDigit(layer, hashSeed(seed, 'steam', i), wispsFx, i),
-    i,
-  }));
-
-  for (const { d, i } of prepared) {
-    const formStart = 1.6 + i * 0.5;
-    const form = easeOutCubic(seg(t, formStart, formStart + 1.5));
-    // wisps rise into the strokes; steam never slides in as a card
-    let yOff = (1 - form) * 70 + Math.sin((t / POSTER_DURATION) * Math.PI * 2 + i * 1.2) * 2.2;
-    const xOff = Math.cos((t / POSTER_DURATION) * Math.PI * 2 + i * 1.7) * 1.6;
-    let p = form;
-    // ambient steam also fades in from zero → loop closes at t=0
-    let alpha = 0.12 * seg(t, 0, 0.6) + 0.88 * form;
-    if (reset > 0) {
-      // keeps rising and disperses upward — never sinks back to the bowl
-      const k = easeInOutCubic(reset);
-      p = form * (1 - k);
-      yOff -= k * 150;
-      alpha *= 1 - k;
-    }
-    drawReveal(ctx, d, p, xOff, yOff, alpha, t);
-  }
+  drawFufu(ctx, t, assets);
 
   const fwAlpha = seg(t, 4.2, 4.6) * (1 - seg(t, 6.4, 7.6));
   for (const region of config.skyRegions) {
@@ -614,10 +276,11 @@ function renderBeam(
 /** Deterministic poster frame render. Same path for preview/GIF/MP4. */
 export function renderPosterFrame(
   ctx: CanvasRenderingContext2D,
-  t: number,
+  seconds: number,
   config: PosterConfig,
   assets: PosterAssets,
 ): void {
+  const t = designTime(seconds);
   ctx.save();
   ctx.clearRect(0, 0, POSTER_W, POSTER_H);
   switch (config.effect) {

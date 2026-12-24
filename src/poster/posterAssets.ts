@@ -54,7 +54,7 @@ interface PosterMeta {
 
 /** Load the layered assets for one poster (bg + digit layers + wire). */
 export async function loadPosterAssets(config: PosterConfig): Promise<PosterAssets> {
-  if (config.effect === 'power') {
+  if (config.effect === 'power' || config.effect === 'steam') {
     const [bg, fx] = await Promise.all([
       loadImageRetried(withBase(config.posterImage), 2),
       Promise.all((config.fx ?? []).map(async name => [name, await loadFx(name)] as const)),

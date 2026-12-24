@@ -1,5 +1,6 @@
 import type { PosterAssets, PosterConfig } from './types';
-import { renderPosterFrame, POSTER_DURATION } from './PosterEngine';
+import { renderPosterFrame } from './PosterEngine';
+import { frameTick, PLAYBACK_DURATION } from './posterTiming';
 import { downloadBlob } from '../export/fileName';
 import { posterFullUrl } from './posterAssets';
 
@@ -21,7 +22,7 @@ function safeFileName(config: PosterConfig, kind: string, ext: string): string {
   return `TigerHead_2027_${name}_${kind}.${ext}`;
 }
 
-/** GIF 960×540 / 12fps / 72 frames, encoded in a Web Worker. */
+/** GIF 960×540 / ~12fps, encoded in a Web Worker. */
 export function exportPosterGIF(
   config: PosterConfig,
   assets: PosterAssets,
@@ -44,8 +45,9 @@ export function exportPosterGIF(
     const width = 960;
     const height = 540;
     const fps = 12;
-    const totalFrames = Math.round(POSTER_DURATION * fps);
-    const delay = Math.round(1000 / fps);
+    const totalFrames = Math.round(PLAYBACK_DURATION * fps);
+    // GIF timestamps have a 10 ms resolution.
+    const tick = (i: number) => frameTick(i, totalFrames, 100);
     const { ctx } = createCanvas(width, height);
 
     const waitAck = (): Promise<void> =>
@@ -67,7 +69,8 @@ export function exportPosterGIF(
 
     for (let i = 0; i < totalFrames; i++) {
       if (cancelled) throw new Error('cancelled');
-      const t = i / fps;
+      const t = tick(i) / 100;
+      const delay = (tick(i + 1) - tick(i)) * 10;
       ctx.save();
       ctx.scale(width / 1920, height / 1080);
       renderPosterFrame(ctx, t, config, assets);
@@ -128,7 +131,7 @@ export function exportPosterMP4(
     const height = 1080;
     const fps = 30;
     const { Muxer, ArrayBufferTarget } = await import('mp4-muxer');
-    const totalFrames = Math.round(POSTER_DURATION * fps);
+    const totalFrames = Math.round(PLAYBACK_DURATION * fps);
     const { canvas, ctx } = createCanvas(width, height);
 
     const muxer = new Muxer({
@@ -151,12 +154,13 @@ export function exportPosterMP4(
       framerate: fps,
     });
 
-    const frameDuration = Math.round(1_000_000 / fps);
+    const tick = (i: number) => frameTick(i, totalFrames, 1_000_000);
     for (let i = 0; i < totalFrames; i++) {
       if (cancelled) throw new Error('cancelled');
       if (encodeError.err) throw encodeError.err;
       renderPosterFrame(ctx, i / fps, config, assets);
-      const frame = new VideoFrame(canvas, { timestamp: i * frameDuration, duration: frameDuration });
+      const timestamp = tick(i);
+      const frame = new VideoFrame(canvas, { timestamp, duration: tick(i + 1) - timestamp });
       encoder.encode(frame, { keyFrame: i % (fps * 2) === 0 });
       frame.close();
       if (encoder.encodeQueueSize > 8) {

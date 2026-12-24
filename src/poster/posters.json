@@ -88,8 +88,8 @@
       "fireworks-b"
     ],
     "renderingMode": "prerendered",
-    "previewVideo": "assets/animations/dry-batteries.mp4",
-    "downloadGifFile": "assets/animations/dry-batteries.gif"
+    "previewVideo": "assets/animations/dry-batteries.mp4?v=74",
+    "downloadGifFile": "assets/animations/dry-batteries.gif?v=74"
   },
   {
     "id": "automotive-batteries",
@@ -369,7 +369,7 @@
     "categoryName": "Fufu Makers",
     "categoryNameZh": "Fufu机",
     "posterImage": "assets/posters/fufu-makers.webp",
-    "bgImage": "assets/posters/fufu-makers-bg.webp",
+    "bgImage": "assets/posters/fufu-makers.webp",
     "fullImage": "assets/posters/fufu-makers-full.png",
     "effect": "steam",
     "steamRegion": {
@@ -407,7 +407,7 @@
       "steam-bowl"
     ],
     "renderingMode": "prerendered",
-    "previewVideo": "assets/animations/fufu-makers.mp4",
-    "downloadGifFile": "assets/animations/fufu-makers.gif"
+    "previewVideo": "assets/animations/fufu-makers.mp4?v=74",
+    "downloadGifFile": "assets/animations/fufu-makers.gif?v=74"
   }
 ]

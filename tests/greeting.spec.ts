@@ -94,6 +94,9 @@ test.describe('Tiger Head 2027 Poster — formation animation', () => {
 
   test('poster preview keeps the 16:9 aspect (no cropping)', async ({ page }) => {
     await page.goto('/');
+    // The loading placeholder is replaced by the player after assets resolve.
+    const player = page.locator('.preview-stage video, .preview-stage canvas').first();
+    await expect(player).toBeVisible();
     const box = await page.locator('.preview-stage').boundingBox();
     expect(box).toBeTruthy();
     const ratio = box!.width / box!.height;

@@ -3,19 +3,21 @@
 import { chromium } from 'playwright-core';
 import { mkdirSync, writeFileSync, rmSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 
-const FFMPEG = 'C:/Users/1/ffmpeg-2026-05-06-git-f2e5eff3ff-essentials_build/bin/ffmpeg.exe';
-const ROOT = 'C:/Users/1/Downloads/新年祝福规划/tiger-head-2027';
+const FFMPEG = process.env.FFMPEG || 'ffmpeg';
+const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const BASE = 'http://127.0.0.1:5173/tiger-head-2027/';
 const POSTER = process.argv[2] || 'dry-batteries';
 const FPS = 30;
-const DURATION = 8;
-const FRAMES = FPS * DURATION;
+if (!/^[a-z0-9-]+$/.test(POSTER)) throw new Error('Invalid poster id');
+const DURATION = 7.4;
+const FRAMES = Math.round(FPS * DURATION);
 const W = 1920;
 const H = 1080;
 
-const frameDir = join(ROOT, 'production', 'renders', 'masters', POSTER);
+const frameDir = join(ROOT, 'production', 'renders', 'masters', POSTER + '-' + FRAMES);
 mkdirSync(frameDir, { recursive: true });
 
 const browser = await chromium.launch({ channel: 'msedge', headless: true });
@@ -26,10 +28,11 @@ await page.waitForTimeout(800);
 
 // in-page deterministic render loop
 await page.evaluate(
-  async ({ posterId }) => {
+  async ({ posterId, duration }) => {
     const { loadPosterAssets } = await import('/tiger-head-2027/src/poster/posterAssets.ts');
     const posters = (await import('/tiger-head-2027/src/poster/posters.json')).default;
-    const { renderPosterFrame } = await import('/tiger-head-2027/src/poster/PosterEngine.ts');
+    const { renderPosterFrame, POSTER_DURATION } = await import('/tiger-head-2027/src/poster/PosterEngine.ts');
+    if (POSTER_DURATION !== duration) throw new Error('Check render duration');
     const config = posters.find((p) => p.id === posterId);
     const assets = await loadPosterAssets(config);
     const canvas = document.createElement('canvas');
@@ -37,7 +40,7 @@ await page.evaluate(
     canvas.height = 1080;
     window.__render = { canvas, ctx: canvas.getContext('2d'), config, assets, renderPosterFrame };
   },
-  { posterId: POSTER },
+  { posterId: POSTER, duration: DURATION },
 );
 
 console.log(`rendering ${FRAMES} frames of ${POSTER} ...`);
@@ -47,13 +50,13 @@ for (let start = 0; start < FRAMES; start += 20) {
     async ({ start, count, fps }) => {
       const { canvas, ctx, config, assets, renderPosterFrame } = window.__render;
       const out = [];
-      for (let i = start; i < start + count && i < fps * 8; i++) {
+      for (let i = start; i < start + count; i++) {
         renderPosterFrame(ctx, i / fps, config, assets);
         out.push(canvas.toDataURL('image/png').split(',')[1]);
       }
       return out;
     },
-    { start, count: 20, fps: FPS },
+    { start, count: Math.min(20, FRAMES - start), fps: FPS },
   );
   for (let j = 0; j < batch.length; j++) {
     const idx = String(start + j).padStart(4, '0');
@@ -68,7 +71,7 @@ await browser.close();
 const mp4Out = join(ROOT, 'production', 'renders', 'mp4', `${POSTER}.mp4`);
 mkdirSync(join(ROOT, 'production', 'renders', 'mp4'), { recursive: true });
 execFileSync(FFMPEG, [
-  '-y', '-framerate', String(FPS), '-i', join(frameDir, 'f%04d.png'),
+  '-y', '-framerate', String(FPS), '-t', String(DURATION), '-i', join(frameDir, 'f%04d.png'),
   '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '17', '-preset', 'slow',
   '-movflags', '+faststart', '-an', mp4Out,
 ]);
@@ -79,11 +82,11 @@ const gifOut = join(ROOT, 'production', 'renders', 'gif', `${POSTER}.gif`);
 mkdirSync(join(ROOT, 'production', 'renders', 'gif'), { recursive: true });
 const palette = join(frameDir, 'palette.png');
 execFileSync(FFMPEG, [
-  '-y', '-framerate', String(FPS), '-i', join(frameDir, 'f%04d.png'),
+  '-y', '-framerate', String(FPS), '-t', String(DURATION), '-i', join(frameDir, 'f%04d.png'),
   '-vf', 'fps=15,scale=960:-1:flags=lanczos,palettegen=stats_mode=full', '-y', palette,
 ]);
 execFileSync(FFMPEG, [
-  '-y', '-framerate', String(FPS), '-i', join(frameDir, 'f%04d.png'), '-i', palette,
+  '-y', '-framerate', String(FPS), '-t', String(DURATION), '-i', join(frameDir, 'f%04d.png'), '-i', palette,
   '-lavfi', 'fps=15,scale=960:-1:flags=lanczos,paletteuse=dither=floyd_steinberg:diff_mode=rectangle',
   '-loop', '0', gifOut,
 ]);
