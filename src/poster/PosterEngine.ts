@@ -226,6 +226,9 @@ function buildSoftReflection(img: HTMLImageElement): HTMLCanvasElement {
 interface PowerDigit {
   layer: DigitLayer;
   unlit: HTMLCanvasElement;
+  dimBody: HTMLCanvasElement;
+  bulbs: HTMLCanvasElement;
+  bulbsAssembly: AssemblyDigit;
   assembly: AssemblyDigit;
   reflection: HTMLCanvasElement;
   reflAnchorY: number;
@@ -233,12 +236,77 @@ interface PowerDigit {
 
 const powerCache = new WeakMap<DigitLayer, PowerDigit>();
 
+/** Split a marquee digit into dim structure + bulb-only sprite. */
+function splitBulbs(img: HTMLImageElement): { dimBody: HTMLCanvasElement; bulbs: HTMLCanvasElement } {
+  const w = img.width;
+  const h = img.height;
+  const src = document.createElement('canvas');
+  src.width = w;
+  src.height = h;
+  const sctx = src.getContext('2d')!;
+  sctx.drawImage(img, 0, 0);
+  const data = sctx.getImageData(0, 0, w, h);
+  const px = data.data;
+
+  const dim = document.createElement('canvas');
+  dim.width = w;
+  dim.height = h;
+  const dctx = dim.getContext('2d')!;
+  const dimData = dctx.createImageData(w, h);
+
+  const bulbs = document.createElement('canvas');
+  bulbs.width = w;
+  bulbs.height = h;
+  const bctx = bulbs.getContext('2d')!;
+  const bulbData = bctx.createImageData(w, h);
+
+  for (let i = 0; i < px.length; i += 4) {
+    const r = px[i];
+    const g = px[i + 1];
+    const b = px[i + 2];
+    const a = px[i + 3];
+    const isBulb = a > 70 && Math.min(r, g, b) > 158;
+    if (isBulb) {
+      // bulbs keep their original warm glass pixels
+      bulbData.data[i] = r;
+      bulbData.data[i + 1] = g;
+      bulbData.data[i + 2] = b;
+      bulbData.data[i + 3] = a;
+      // structure gets a dim unlit glass dot in their place
+      dimData.data[i] = 42;
+      dimData.data[i + 1] = 34;
+      dimData.data[i + 2] = 30;
+      dimData.data[i + 3] = a;
+    } else {
+      // dim version of the tube / frame / stand structure
+      dimData.data[i] = Math.round(r * 0.3 + 18);
+      dimData.data[i + 1] = Math.round(g * 0.28 + 14);
+      dimData.data[i + 2] = Math.round(b * 0.28 + 12);
+      dimData.data[i + 3] = a;
+    }
+  }
+  dctx.putImageData(dimData, 0, 0);
+  bctx.putImageData(bulbData, 0, 0);
+  return { dimBody: dim, bulbs };
+}
+
+function canvasToImage(c: HTMLCanvasElement): HTMLImageElement {
+  const img = new Image();
+  img.src = c.toDataURL();
+  return img;
+}
+
 function preparePowerDigit(layer: DigitLayer, index: number): PowerDigit {
   let p = powerCache.get(layer);
   if (!p) {
+    const { dimBody, bulbs } = splitBulbs(layer.img);
+    const bulbsLayer: DigitLayer = { img: canvasToImage(bulbs), x: layer.x, y: layer.y };
     p = {
       layer,
       unlit: buildUnlit(layer.img),
+      dimBody,
+      bulbs,
+      bulbsAssembly: prepareAssembly(bulbsLayer, hashSeed('power', 'bulbs', index), 1, 0, 1),
       // bulb-level progression along the bulb path (x), crisp full scale
       assembly: prepareAssembly(layer, hashSeed('power', index), 1, 0, 1),
       reflection: buildSoftReflection(layer.img),
@@ -303,16 +371,13 @@ function renderPower(
 
   const lights = prepared.map((_, i) => digitLight(t, i));
 
-  // unlit structure
+  // dim marquee structure (tubes / frame / stands stay structural)
   for (let i = 0; i < prepared.length; i++) {
     const p = prepared[i];
-    const a = 0.3 * (1 - lights[i]);
-    if (a > 0.02) {
-      ctx.save();
-      ctx.globalAlpha = a;
-      ctx.drawImage(p.unlit, p.layer.x, p.layer.y);
-      ctx.restore();
-    }
+    ctx.save();
+    ctx.globalAlpha = 0.9;
+    ctx.drawImage(p.dimBody, p.layer.x, p.layer.y);
+    ctx.restore();
   }
 
   // soft golden reflections share the same brightness progress
@@ -337,7 +402,13 @@ function renderPower(
     ctx.globalCompositeOperation = 'lighter';
     drawGlow(ctx, cx, cy, Math.max(p.layer.img.width, p.layer.img.height) * 0.8, k * 0.8);
     ctx.restore();
-    drawReveal(ctx, p.assembly, k, 0, 0, 1);
+    // bulbs ignite first along the bulb path…
+    drawReveal(ctx, p.bulbsAssembly, k, 0, 0, 1);
+    // …then the tube/frame follows with a short lag to full original texture
+    const kBody = clamp01((k - 0.25) / 0.75);
+    if (kBody > 0.003) {
+      drawReveal(ctx, p.assembly, kBody, 0, 0, 1);
+    }
   }
 
   // ambient recovery (clip-light style): once every bulb is lit the whole
