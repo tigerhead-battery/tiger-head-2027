@@ -16,11 +16,147 @@ interface Props {
   renderDevOverlay?: (stageRef: React.RefObject<HTMLDivElement | null>) => React.ReactNode;
 }
 
-/**
- * 16:9 poster preview player. Pausing, tab-hidden and off-screen
- * states stop unnecessary redraws.
- */
+function assetUrl(path: string): string {
+  const base = import.meta.env.BASE_URL || '/';
+  return base.replace(/\/$/, '') + '/' + path.replace(/^\//, '');
+}
+
+/** Preview player: prerendered video when available, realtime canvas otherwise. */
 export function PosterPreview({
+  lang,
+  poster,
+  assets,
+  fixedTime,
+  devMode,
+  onToggleDev,
+  renderDevOverlay,
+}: Props): React.ReactElement {
+  if (poster.renderingMode === 'prerendered' && poster.previewVideo && fixedTime == null) {
+    return (
+      <VideoPreview
+        lang={lang}
+        poster={poster}
+        devMode={devMode}
+        onToggleDev={onToggleDev}
+        renderDevOverlay={renderDevOverlay}
+      />
+    );
+  }
+  return (
+    <CanvasPreview
+      lang={lang}
+      poster={poster}
+      assets={assets}
+      fixedTime={fixedTime}
+      devMode={devMode}
+      onToggleDev={onToggleDev}
+      renderDevOverlay={renderDevOverlay}
+    />
+  );
+}
+
+function VideoPreview({
+  lang,
+  poster,
+  devMode,
+  onToggleDev,
+  renderDevOverlay,
+}: Omit<Props, 'assets' | 'fixedTime'>): React.ReactElement {
+  const stageRef = useRef<HTMLDivElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [playing, setPlaying] = useState(true);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [videoError, setVideoError] = useState(false);
+
+  useEffect(() => {
+    const onFs = (): void => setFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', onFs);
+    return () => document.removeEventListener('fullscreenchange', onFs);
+  }, []);
+
+  useEffect(() => {
+    setVideoError(false);
+    setPlaying(true);
+    videoRef.current?.play().catch(() => setPlaying(false));
+  }, [poster.id]);
+
+  const togglePlay = (): void => {
+    const v = videoRef.current;
+    if (!v) return;
+    if (v.paused) {
+      void v.play();
+      setPlaying(true);
+    } else {
+      v.pause();
+      setPlaying(false);
+    }
+  };
+  const restart = (): void => {
+    const v = videoRef.current;
+    if (!v) return;
+    v.currentTime = 0;
+    void v.play();
+    setPlaying(true);
+  };
+  const toggleFullscreen = (): void => {
+    if (document.fullscreenElement) {
+      void document.exitFullscreen();
+    } else if (stageRef.current) {
+      void stageRef.current.requestFullscreen();
+    }
+  };
+
+  return (
+    <div>
+      <div
+        ref={stageRef}
+        className={`preview-stage preview-stage--wide${fullscreen ? ' preview-stage--fullscreen' : ''}`}
+      >
+        <video
+          ref={videoRef}
+          src={assetUrl(poster.previewVideo!)}
+          muted
+          loop
+          autoPlay
+          playsInline
+          preload="auto"
+          onError={() => setVideoError(true)}
+          style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block', background: '#101b45' }}
+        />
+        {videoError && (
+          <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', flexDirection: 'column', gap: 12 }}>
+            <div>视频加载失败</div>
+            <Button size="middle" onClick={() => videoRef.current?.load()}>
+              重试
+            </Button>
+          </div>
+        )}
+        {renderDevOverlay?.(stageRef)}
+      </div>
+      <div className="preview-toolbar">
+        <Button type="primary" size="middle" onClick={togglePlay}>
+          {tr(lang, playing ? 'pause' : 'play')}
+        </Button>
+        <Button size="middle" onClick={restart}>
+          {tr(lang, 'restart')}
+        </Button>
+        <Button size="middle" onClick={toggleFullscreen}>
+          {tr(lang, 'fullscreen')}
+        </Button>
+        {onToggleDev && (
+          <Button size="middle" type={devMode ? 'primary' : 'default'} onClick={onToggleDev}>
+            {tr(lang, 'devPanel')}
+          </Button>
+        )}
+        <span className="preview-name" title={poster.categoryName}>
+          {tr(lang, 'nowShowing')}: {lang === 'zh' ? poster.categoryNameZh : poster.categoryName}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function CanvasPreview({
   lang,
   poster,
   assets,
@@ -52,7 +188,6 @@ export function PosterPreview({
     [poster, assets],
   );
 
-  // resize canvas to stage size * devicePixelRatio (capped)
   useEffect(() => {
     const stage = stageRef.current;
     const canvas = canvasRef.current;
@@ -68,7 +203,6 @@ export function PosterPreview({
     return () => ro.disconnect();
   }, []);
 
-  // playback loop — only repaints when time advanced or state changed
   useEffect(() => {
     lastTickRef.current = performance.now();
     const loop = (now: number): void => {
@@ -87,7 +221,6 @@ export function PosterPreview({
     return () => cancelAnimationFrame(rafRef.current);
   }, [draw]);
 
-  // reset on poster change
   useEffect(() => {
     timeRef.current = fixedTime ?? 0;
     playingRef.current = fixedTime == null;

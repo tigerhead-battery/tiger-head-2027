@@ -1,4 +1,5 @@
 import type { DigitLayer, PosterAssets, PosterConfig } from './types';
+import { loadFx, type FxSprite } from './fxSprites';
 
 const cache = new Map<string, Promise<HTMLImageElement>>();
 
@@ -70,7 +71,11 @@ export async function loadPosterAssets(config: PosterConfig): Promise<PosterAsse
     y: meta.digits[i].y,
   }));
   const wire = wireImg && meta.wire ? { img: wireImg, x: meta.wire.x, y: meta.wire.y } : undefined;
-  return { bg, digits, wire };
+  const fx: Record<string, FxSprite> = {};
+  for (const name of config.fx ?? []) {
+    fx[name] = await loadFx(name);
+  }
+  return { bg, digits, wire, fx };
 }
 
 export function posterFullUrl(path: string): string {

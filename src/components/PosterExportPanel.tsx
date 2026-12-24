@@ -42,7 +42,20 @@ export function PosterExportPanel({ lang, poster, assets, onToast }: Props): Rea
     setJob(kind);
     setProgress(0);
     try {
-      if (kind === 'gif') {
+      if (poster.renderingMode === 'prerendered') {
+        // pre-rendered: fetch the finished file and download directly
+        const path = kind === 'gif' ? poster.downloadGifFile : poster.previewVideo;
+        if (!path) throw new Error('missing prerendered file');
+        const base = (import.meta.env.BASE_URL || '/').replace(/\/$/, '');
+        const res = await fetch(`${base}/${path}`);
+        if (!res.ok) throw new Error(`文件加载失败: ${res.status}`);
+        const blob = await res.blob();
+        downloadBlob(
+          blob,
+          kind === 'gif' ? gifFileName(poster) : mp4FileName(poster),
+        );
+        setProgress(1);
+      } else if (kind === 'gif') {
         const handle = exportPosterGIF(poster, assets, setProgress);
         handleRef.current = handle;
         const blob = await handle.promise;

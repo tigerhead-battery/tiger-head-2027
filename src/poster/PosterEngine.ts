@@ -4,6 +4,8 @@ import { drawEnergyFlow, drawBeamDust, drawCloudWisps, drawSteamWisps } from './
 import { drawFireworks, drawTwinklingStars } from '../renderer/effects/Fireworks';
 import { drawConfetti } from '../renderer/effects/Confetti';
 import { drawWindStreaks } from '../renderer/effects/Wind';
+import { drawFxOnce, drawFxLoop } from './fxSprites';
+import { fxLumaCanvas, type FxSprite } from './fxSprites';
 import { seg, clamp01, easeOutCubic, easeInOutCubic } from '../renderer/Timeline';
 import { hashSeed, mulberry32 } from '../utils/prng';
 import { softCircleSprite, starSprite } from '../renderer/effects/Particles';
@@ -72,6 +74,38 @@ function buildThreshold(w: number, h: number, seed: number, dirX: number, dirY: 
 
 const assemblyCache = new WeakMap<DigitLayer, AssemblyDigit>();
 
+interface SteamDigit extends AssemblyDigit {
+  density?: Float32Array;
+}
+
+/** Assembly digit with real-smoke density sampled from a sprite tile. */
+function prepareSteamDigit(
+  layer: DigitLayer,
+  seed: number,
+  fx: FxSprite | undefined,
+  index: number,
+): SteamDigit {
+  const d = prepareAssembly(layer, seed, 0, -1, 0.6) as SteamDigit;
+  if (d.density === undefined && fx) {
+    const tileIndex = Math.floor(
+      mulberry32(hashSeed(seed, 'tile', index))() * fx.meta.frameCount,
+    );
+    const tile = fxLumaCanvas(fx, tileIndex);
+    const w = d.imageData.width;
+    const h = d.imageData.height;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const cc = c.getContext('2d')!;
+    cc.drawImage(tile, 0, 0, w, h);
+    const data = cc.getImageData(0, 0, w, h).data;
+    const dens = new Float32Array(w * h);
+    for (let p = 0; p < dens.length; p++) dens[p] = data[p * 4] / 255;
+    d.density = dens;
+  }
+  return d;
+}
+
 function prepareAssembly(layer: DigitLayer, seed: number, dirX: number, dirY: number, scale = 1): AssemblyDigit {
   let d = assemblyCache.get(layer);
   if (d) return d;
@@ -105,20 +139,35 @@ function drawReveal(
   xOff: number,
   yOff: number,
   alpha: number,
+  t = 0,
 ): void {
   if (alpha <= 0.01) return;
   const { base, threshold, imageData } = d;
   const out = imageData.data;
   const sharp = 16;
   const p = progress;
-  for (let i = 0; i < threshold.length; i++) {
-    const rel = (p - threshold[i]) * sharp;
-    const k = rel <= 0 ? 0 : rel >= 1 ? 1 : rel;
-    const o = i * 4;
-    out[o] = base[o];
-    out[o + 1] = base[o + 1];
-    out[o + 2] = base[o + 2];
-    out[o + 3] = base[o + 3] * k;
+  const dens = (d as SteamDigit).density;
+  const w = imageData.width;
+  const h = imageData.height;
+  const off = dens ? Math.floor((t / POSTER_DURATION) * h) % h : 0;
+  // density influence fades after formation → restore original texture
+  const mixW = 0.55 * (1 - seg(t, 4.8, 5.5));
+  for (let y = 0; y < h; y++) {
+    const drow = dens ? ((y - off + h) % h) * w : 0;
+    const row = y * w;
+    for (let x = 0; x < w; x++) {
+      const i = row + x;
+      const rel = (p - threshold[i]) * sharp;
+      let k = rel <= 0 ? 0 : rel >= 1 ? 1 : rel;
+      if (dens && k > 0 && mixW > 0.001) {
+        k *= 1 - mixW + mixW * dens[drow + x];
+      }
+      const o = i * 4;
+      out[o] = base[o];
+      out[o + 1] = base[o + 1];
+      out[o + 2] = base[o + 2];
+      out[o + 3] = base[o + 3] * k;
+    }
   }
   d.actx.putImageData(imageData, 0, 0);
   const dw = d.layer.img.width;
@@ -291,10 +340,38 @@ function renderPower(
     drawReveal(ctx, p.assembly, k, 0, 0, 1);
   }
 
+  // ambient recovery (clip-light style): once every bulb is lit the whole
+  // scene warms back to the original poster's richness.
+  const ambient = seg(t, 4.5, 5.5) * (1 - seg(t, RESET_START, RESET_END));
+  if (ambient > 0.01) {
+    const bx = prepared[0].layer.x;
+    const bx2 = prepared[prepared.length - 1].layer;
+    const cx = (bx + bx2.x + bx2.img.width) / 2;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const g = ctx.createRadialGradient(cx, 520, 0, cx, 520, 780);
+    g.addColorStop(0, `rgba(255,196,96,${0.1 * ambient})`);
+    g.addColorStop(0.6, `rgba(255,170,70,${0.045 * ambient})`);
+    g.addColorStop(1, 'rgba(255,170,70,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, POSTER_W, POSTER_H);
+    ctx.restore();
+  }
+
   const fwAlpha = seg(t, 4.2, 4.6) * (1 - seg(t, 6.4, 7.6));
   for (const region of config.skyRegions) {
     drawTwinklingStars(ctx, t, region, seed ^ 0x31, 7, 0.3 + 0.25 * fwAlpha, POSTER_DURATION);
-    drawFireworks(ctx, t, 4.2, 6.8, region, seed, clamp01(fwAlpha) * 0.65);
+  }
+  // real fireworks clips at two staggered sky positions
+  const fwA = assets.fx['fireworks-a'];
+  const fwB = assets.fx['fireworks-b'];
+  if (fwA && config.skyRegions[0]) {
+    const r = config.skyRegions[0];
+    drawFxOnce(ctx, fwA, t, 4.3, r.x, r.y - 10, r.width, r.width * 0.56, fwAlpha * 0.9, 'lighter');
+  }
+  if (fwB && config.skyRegions[1]) {
+    const r = config.skyRegions[1];
+    drawFxOnce(ctx, fwB, t, 5.1, r.x, r.y - 8, r.width, r.width * 0.56, fwAlpha * 0.8, 'lighter');
   }
   drawConfetti(ctx, t, seed, 9, 0.26 + 0.2 * fwAlpha, POSTER_DURATION);
 }
@@ -371,14 +448,37 @@ function renderSteam(
   const seed = hashSeed(config.id);
   ctx.drawImage(assets.bg, 0, 0, POSTER_W, POSTER_H + 1);
 
-  // continuous heat wisps from the bowl mouth, linked to the source
-  if (config.steamRegion && config.steamSource && t < 6.9) {
-    drawSteamWisps(ctx, t, config.steamRegion, config.steamSource, seed, POSTER_DURATION);
+  const src = config.steamSource ?? { x: 900, y: 760 };
+  const reset = seg(t, RESET_START, RESET_END);
+  const fadeReset = 1 - reset;
+
+  // Layer 1 — real steam rising from the hot food in the bowl
+  const bowlFx = assets.fx['steam-bowl'];
+  if (bowlFx) {
+    const ramp = seg(t, 0, 0.9);
+    const bob = Math.sin((t / POSTER_DURATION) * Math.PI * 4) * 6;
+    const bw = 420;
+    const bh = bw * 0.56;
+    drawFxLoop(ctx, bowlFx, t, src.x - bw / 2, src.y - bh * 0.78 + bob, bw, bh, 0.5 * ramp * fadeReset, 'lighter');
   }
 
-  const reset = seg(t, RESET_START, RESET_END);
+  // Layer 2 — transition plumes drifting up toward the digit zone
+  const wispsFx = assets.fx['steam-wisps'];
+  if (wispsFx) {
+    const env = seg(t, 0.8, 1.6) * fadeReset;
+    const drift = ((t / POSTER_DURATION) * 2 * 70) % 70;
+    drawFxLoop(ctx, wispsFx, t * 0.8, src.x - 260, src.y - 430 - drift, 300, 169, 0.34 * env, 'lighter');
+    // mirrored plume with a different speed and scale
+    ctx.save();
+    ctx.translate(src.x + 150, src.y - 520 - drift * 1.4);
+    ctx.scale(-1.15, 1.15);
+    drawFxLoop(ctx, wispsFx, t * 0.65, 0, 0, 260, 146, 0.26 * env, 'lighter');
+    ctx.restore();
+  }
+
+  // Layer 3 — original steam digits forming with real smoke density inside
   const prepared = assets.digits.map((layer, i) => ({
-    d: prepareAssembly(layer, hashSeed(seed, 'steam', i), 0, -1, 0.6),
+    d: prepareSteamDigit(layer, hashSeed(seed, 'steam', i), wispsFx, i),
     i,
   }));
 
@@ -398,7 +498,7 @@ function renderSteam(
       yOff -= k * 150;
       alpha *= 1 - k;
     }
-    drawReveal(ctx, d, p, xOff, yOff, alpha);
+    drawReveal(ctx, d, p, xOff, yOff, alpha, t);
   }
 
   const fwAlpha = seg(t, 4.2, 4.6) * (1 - seg(t, 6.4, 7.6));
@@ -447,8 +547,16 @@ function renderBeam(
   const s = VEIL_SCALE;
   ctx.drawImage(assets.bg, 0, 0, POSTER_W, POSTER_H + 1);
 
-  // single light envelope: extend 0.7–4.0s, retract 6.6–8s
-  const reach = easeInOutCubic(seg(t, 0.7, 4.0)) * (1 - easeInOutCubic(seg(t, RESET_START, RESET_END)));
+  // single light envelope: extend 0.7–4.0s, retract 7.1–7.95s
+  const reach = easeInOutCubic(seg(t, 0.7, 4.0)) * (1 - easeInOutCubic(seg(t, 7.1, 7.95)));
+
+  // ambient fill light: recovers the remaining dark area once the direct
+  // beam finished its main pass. Fades in 4.2–5.2s, holds, fades 6.6–7.5s
+  // BEFORE the direct beam retracts.
+  const ambientIn = easeInOutCubic(seg(t, 4.2, 5.2));
+  const ambientOut = 1 - easeInOutCubic(seg(t, RESET_START, 7.5));
+  const ambientLight = ambientIn * ambientOut;
+  const veilOpacity = 0.92 * (1 - ambientLight);
 
   // darkness veil cut by the light envelope (half-res, cached)
   if (!veilWork) {
@@ -486,9 +594,34 @@ function renderBeam(
     vctx.restore();
   }
   ctx.save();
-  ctx.globalAlpha = 0.92;
+  ctx.globalAlpha = veilOpacity;
   ctx.drawImage(veilWork, 0, 0, POSTER_W, POSTER_H);
   ctx.restore();
+
+  // ambient recovery hole: the lit area reveals first, surroundings follow.
+  // The hole grows from the digit group centre outward with a soft edge.
+  if (ambientIn > 0.001 && veilOpacity > 0.01) {
+    const hs = VEIL_SCALE;
+    const aw = document.createElement('canvas');
+    aw.width = veilWork.width;
+    aw.height = veilWork.height;
+    const actx = aw.getContext('2d')!;
+    actx.drawImage(veilWork, 0, 0);
+    const cx = 1180 * hs;
+    const cy = 520 * hs;
+    const radius = (240 + 1300 * ambientIn) * hs;
+    actx.globalCompositeOperation = 'destination-out';
+    actx.filter = `blur(${Math.max(4, 26 * hs)}px)`;
+    const rg = actx.createRadialGradient(cx, cy, radius * 0.25, cx, cy, radius);
+    rg.addColorStop(0, `rgba(0,0,0,${0.98 * ambientLight})`);
+    rg.addColorStop(1, 'rgba(0,0,0,0)');
+    actx.fillStyle = rg;
+    actx.fillRect(0, 0, aw.width, aw.height);
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, ambientLight * 1.05);
+    ctx.drawImage(aw, 0, 0, POSTER_W, POSTER_H);
+    ctx.restore();
+  }
 
   // visible beam, floor pool, dust and LED flare share the same envelope
   if (reach > 0.02) {

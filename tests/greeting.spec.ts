@@ -27,7 +27,7 @@ test.describe('Tiger Head 2027 Poster — formation animation', () => {
     for (const name of CATEGORIES) {
       await expect(page.getByRole('button', { name: new RegExp(name) }).first()).toBeVisible();
     }
-    await expect(page.locator('.preview-stage canvas')).toBeVisible();
+    await expect(page.locator('.preview-stage canvas, .preview-stage video').first()).toBeVisible();
   });
 
   test('dry battery: 2027 is NOT fully lit at frame 0, lights up progressively', async ({ page }) => {
@@ -105,7 +105,7 @@ test.describe('Tiger Head 2027 Poster — formation animation', () => {
   test('GIF download produces a real animated GIF', async ({ page }) => {
     test.setTimeout(300_000);
     await page.goto('/');
-    await page.waitForSelector('.preview-stage canvas');
+    await page.waitForSelector('.preview-stage canvas, .preview-stage video');
     const [download] = await Promise.all([
       page.waitForEvent('download', { timeout: 240_000 }),
       page.getByRole('button', { name: /960/ }).click(),

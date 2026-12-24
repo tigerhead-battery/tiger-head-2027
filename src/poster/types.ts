@@ -1,4 +1,5 @@
 import type { Point, Rect, WireConfig } from '../types';
+import type { FxSprite } from './fxSprites';
 
 /** Design canvas for the poster system (16:9). */
 export const POSTER_W = 1920;
@@ -45,6 +46,14 @@ export interface PosterConfig {
   fanOutlet?: Point;
   /** wind streak region (fan scene) */
   windRegion?: Rect;
+  /** real-video FX sprite sheets used by this poster */
+  fx?: string[];
+  /** playback mode: prerendered file or realtime engine */
+  renderingMode?: 'prerendered' | 'realtime';
+  /** prerendered video file (prerendered mode) */
+  previewVideo?: string;
+  /** prerendered GIF file (prerendered mode) */
+  downloadGifFile?: string;
 }
 
 export interface DigitLayer {
@@ -57,4 +66,5 @@ export interface PosterAssets {
   bg: HTMLImageElement;
   digits: DigitLayer[];
   wire?: DigitLayer;
+  fx: Record<string, FxSprite>;
 }
