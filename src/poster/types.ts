@@ -18,14 +18,16 @@ export interface PosterConfig {
   id: PosterId;
   categoryName: string;
   categoryNameZh: string;
-  /** runtime poster (1920w webp) */
+  /** runtime poster (1920w webp) — full original, used for the cover download */
   posterImage: string;
   /** full-res poster used for the PNG cover download */
   fullImage: string;
+  /** clean background without the main 2027 (layered composite base) */
+  bgImage: string;
   effect: PosterEffectKind;
   /** golden energy line along the existing wire (power scenes) */
   wire?: WireConfig;
-  /** digit regions brightened in groups (power / beam scenes) */
+  /** digit brightening regions are now the digit layers themselves */
   digits?: Rect[];
   /** floor reflection region that responds to light changes */
   reflection?: Rect;
@@ -45,6 +47,14 @@ export interface PosterConfig {
   windRegion?: Rect;
 }
 
+export interface DigitLayer {
+  img: HTMLImageElement;
+  x: number;
+  y: number;
+}
+
 export interface PosterAssets {
-  poster: HTMLImageElement;
+  bg: HTMLImageElement;
+  digits: DigitLayer[];
+  wire?: DigitLayer;
 }

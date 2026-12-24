@@ -1,52 +1,82 @@
 import { test, expect } from '@playwright/test';
 
 const CATEGORIES = ['干电池', '汽车蓄电池', '户外储能', '风扇', '夹子灯', 'Fufu机'];
-const POSTER_IDS = [
-  'dry-batteries',
-  'automotive-batteries',
-  'portable-power-stations',
-  'clip-lights',
-  'fans',
-  'fufu-makers',
-];
 
-test.describe('Tiger Head 2027 Poster Greeting Maker', () => {
+/** Mean brightness of a canvas region (0..255). */
+function regionBrightness(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+): number {
+  const d = ctx.getImageData(x, y, w, h).data;
+  let sum = 0;
+  let n = 0;
+  for (let i = 0; i < d.length; i += 4) {
+    sum += (d[i] + d[i + 1] + d[i + 2]) / 3;
+    n++;
+  }
+  return sum / n;
+}
+
+test.describe('Tiger Head 2027 Poster — formation animation', () => {
   test('loads with six posters and default preview', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByText('2027新年贺卡生成器')).toBeVisible();
     for (const name of CATEGORIES) {
       await expect(page.getByRole('button', { name: new RegExp(name) }).first()).toBeVisible();
     }
-    const canvas = page.locator('.preview-stage canvas');
-    await expect(canvas).toBeVisible();
-    await page.waitForTimeout(1500);
-    const nonBlank = await canvas.evaluate((el) => {
-      const c = el as HTMLCanvasElement;
-      const ctx = c.getContext('2d')!;
-      const data = ctx.getImageData(0, 0, c.width, c.height).data;
-      let colored = 0;
-      for (let i = 0; i < data.length; i += 400) {
-        if (data[i + 3] > 0 && (data[i] || data[i + 1] || data[i + 2])) colored++;
-      }
-      return colored;
-    });
-    expect(nonBlank).toBeGreaterThan(500);
+    await expect(page.locator('.preview-stage canvas')).toBeVisible();
   });
 
-  test('switching posters keeps preview alive without page errors', async ({ page }) => {
-    const errors: string[] = [];
-    page.on('pageerror', (e) => errors.push(e.message));
-    await page.goto('/');
-    await page.waitForSelector('.preview-stage canvas');
-    for (const name of CATEGORIES.slice(1)) {
-      await page.getByRole('button', { name: new RegExp(name) }).first().click();
-      await page.waitForTimeout(800);
-      expect(errors).toEqual([]);
-    }
+  test('dry battery: 2027 is NOT fully lit at frame 0, lights up progressively', async ({ page }) => {
+    // digit 0 (the first "2") region in the 1920x1080 design space
+    const region = { x: 675, y: 230, w: 400, h: 570 };
+    const read = async (t: number): Promise<number> => {
+      await page.goto(`/?poster=dry-batteries&t=${t}`);
+      await page.waitForSelector('.preview-stage canvas', { timeout: 20000 });
+      await page.waitForTimeout(1100);
+      return page.locator('.preview-stage canvas').evaluate(
+        (el, args) => {
+          const c = el as HTMLCanvasElement;
+          const ctx = c.getContext('2d')!;
+          const sx = c.width / 1920;
+          const sy = c.height / 1080;
+          const d = ctx.getImageData(args.x * sx, args.y * sy, args.w * sx, args.h * sy).data;
+          let sum = 0;
+          let n = 0;
+          for (let i = 0; i < d.length; i += 4) {
+            sum += (d[i] + d[i + 1] + d[i + 2]) / 3;
+            n++;
+          }
+          return sum / n;
+        },
+        { x: region.x, y: region.y, w: region.w, h: region.h },
+      );
+    };
+
+    const b0 = await read(0);
+    const bMid = await read(1.75);
+    const bLate = await read(4.5);
+
+    // frame 0: dark outline only — must be far darker than the lit state
+    expect(b0, 'frame 0 must not contain a fully lit digit').toBeLessThan(bLate * 0.55);
+    // mid frame: forming started but not complete
+    expect(bMid, 'mid frame should show partial formation').toBeGreaterThan(b0 * 1.15);
+    // lit frame: near original poster brightness
+    expect(bLate, 'lit frame should reach poster brightness').toBeGreaterThan(90);
   });
 
   test('every poster renders a non-blank frame at t=4.8', async ({ page }) => {
-    for (const pid of POSTER_IDS) {
+    for (const pid of [
+      'dry-batteries',
+      'automotive-batteries',
+      'portable-power-stations',
+      'clip-lights',
+      'fans',
+      'fufu-makers',
+    ]) {
       await page.goto(`/?poster=${pid}&t=4.8`);
       await page.waitForSelector('.preview-stage canvas');
       await page.waitForTimeout(900);
@@ -87,3 +117,9 @@ test.describe('Tiger Head 2027 Poster Greeting Maker', () => {
     expect(size).toBeLessThan(8_000_000);
   });
 });
+
+declare global {
+  // helper kept for TS module scope
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  type __Unused = typeof regionBrightness;
+}

@@ -15,8 +15,9 @@ export function drawEnergyFlow(
   wire: WireConfig,
   t: number,
   seed: number,
+  window: { start: number; end: number } = { start: 0.8, end: 2.6 },
 ): void {
-  const travel = seg(t, 0.8, 2.6);
+  const travel = seg(t, window.start, window.end);
   if (travel <= 0.001) return;
   const soft = softCircleSprite(64);
   const star = starSprite(48);

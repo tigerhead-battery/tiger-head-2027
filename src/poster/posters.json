@@ -5,12 +5,13 @@
     "categoryNameZh": "干电池",
     "posterImage": "assets/posters/dry-batteries.webp",
     "fullImage": "assets/posters/dry-batteries-full.png",
+    "bgImage": "assets/posters/dry-batteries-bg.webp",
     "effect": "power",
     "wire": {
       "from": { "x": 664, "y": 959 },
-      "cp1": { "x": 897, "y": 1045 },
-      "cp2": { "x": 920, "y": 870 },
-      "to": { "x": 856, "y": 733 }
+      "cp1": { "x": 850, "y": 1010 },
+      "cp2": { "x": 920, "y": 880 },
+      "to": { "x": 790, "y": 745 }
     },
     "digits": [
       { "x": 516, "y": 209, "width": 258, "height": 492 },
@@ -29,6 +30,7 @@
     "categoryName": "Automotive Batteries",
     "categoryNameZh": "汽车蓄电池",
     "posterImage": "assets/posters/automotive-batteries.webp",
+    "bgImage": "assets/posters/automotive-batteries-bg.webp",
     "fullImage": "assets/posters/automotive-batteries-full.png",
     "effect": "power",
     "wire": {
@@ -54,6 +56,7 @@
     "categoryName": "Portable Power Stations",
     "categoryNameZh": "户外储能",
     "posterImage": "assets/posters/portable-power-stations.webp",
+    "bgImage": "assets/posters/portable-power-stations-bg.webp",
     "fullImage": "assets/posters/portable-power-stations-full.png",
     "effect": "power",
     "wire": {
@@ -79,6 +82,7 @@
     "categoryName": "Clip Lights",
     "categoryNameZh": "夹子灯",
     "posterImage": "assets/posters/clip-lights.webp",
+    "bgImage": "assets/posters/clip-lights.webp",
     "fullImage": "assets/posters/clip-lights-full.png",
     "effect": "beam",
     "beam": { "source": { "x": 450, "y": 303 }, "direction": 0.2, "angle": 0.4, "length": 1000 },
@@ -99,6 +103,7 @@
     "categoryName": "Fans",
     "categoryNameZh": "风扇",
     "posterImage": "assets/posters/fans.webp",
+    "bgImage": "assets/posters/fans-bg.webp",
     "fullImage": "assets/posters/fans-full.png",
     "effect": "cloud",
     "cloudRegion": { "x": 612, "y": 127, "width": 900, "height": 310 },
@@ -114,6 +119,7 @@
     "categoryName": "Fufu Makers",
     "categoryNameZh": "Fufu机",
     "posterImage": "assets/posters/fufu-makers.webp",
+    "bgImage": "assets/posters/fufu-makers-bg.webp",
     "fullImage": "assets/posters/fufu-makers-full.png",
     "effect": "steam",
     "steamRegion": { "x": 758, "y": 34, "width": 1126, "height": 609 },
