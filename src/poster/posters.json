@@ -294,7 +294,7 @@
     "categoryName": "Fans",
     "categoryNameZh": "风扇",
     "posterImage": "assets/posters/fans.webp",
-    "bgImage": "assets/posters/fans-bg.webp",
+    "bgImage": "assets/posters/fans.webp",
     "fullImage": "assets/posters/fans-full.png",
     "effect": "cloud",
     "cloudRegion": {

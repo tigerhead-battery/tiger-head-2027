@@ -405,9 +405,9 @@ function buildFogField(seed: number): FogBlob[] {
   const rows = 4;
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
-      const x = 760 + (c / (cols - 1)) * 1180 + (rnd() - 0.5) * 90;
+      const x = 700 + (c / (cols - 1)) * 1240 + (rnd() - 0.5) * 90;
       const y = 160 + (r / (rows - 1)) * 420 + (rnd() - 0.5) * 70;
-      const xnorm = clamp01((x - 760) / 1180);
+      const xnorm = clamp01((x - 700) / 1240);
       blobs.push({
         x,
         y,
@@ -477,19 +477,6 @@ function renderCloud(
   ctx.drawImage(assets.bg, 0, 0, POSTER_W, POSTER_H + 1);
   const sprites = cloudPuffSprites();
   const blobs = buildFogField(seed);
-
-  // cloud digits live under the fog — revealed as it blows away
-  const exitK = easeInOutCubic(seg(t, 7.0, RESET_END));
-  for (let i = 0; i < assets.digits.length; i++) {
-    const layer = assets.digits[i];
-    const sway = Math.sin((t / POSTER_DURATION) * Math.PI * 2 + i * 1.3) * 2.4;
-    const xOff = exitK * (240 + i * 30);
-    const alpha = 1 - exitK;
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.drawImage(layer.img, layer.x + xOff, layer.y + sway);
-    ctx.restore();
-  }
 
   // fog bank: arrival (7.0–7.97 from the left) → cover → erosion (1.4–3.4)
   const erosion = easeOutCubic(seg(t, 1.4, 3.4));
