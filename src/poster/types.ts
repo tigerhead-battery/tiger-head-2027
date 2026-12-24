@@ -15,6 +15,12 @@ export type PosterId =
 
 export type PosterEffectKind = 'power' | 'beam' | 'cloud' | 'steam';
 
+export interface PosterWire extends WireConfig {
+  joint: Point;
+  cp3: Point;
+  cp4: Point;
+}
+
 export interface PosterConfig {
   id: PosterId;
   categoryName: string;
@@ -27,7 +33,7 @@ export interface PosterConfig {
   bgImage: string;
   effect: PosterEffectKind;
   /** golden energy line along the existing wire (power scenes) */
-  wire?: WireConfig;
+  wire?: PosterWire;
   /** digit brightening regions are now the digit layers themselves */
   digits?: Rect[];
   /** floor reflection region that responds to light changes */

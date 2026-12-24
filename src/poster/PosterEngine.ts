@@ -1,3 +1,4 @@
+import { drawBulbs } from './marquee';
 import type { DigitLayer, PosterAssets, PosterConfig } from './types';
 import { POSTER_W, POSTER_H } from './types';
 import { drawEnergyFlow, drawBeamDust, drawCloudWisps, drawSteamWisps } from './posterEffects';
@@ -179,178 +180,6 @@ function drawReveal(
 }
 
 /* ------------------------------------------------------------------ */
-/* shared helpers                                                      */
-/* ------------------------------------------------------------------ */
-
-function buildUnlit(img: HTMLImageElement): HTMLCanvasElement {
-  const c = document.createElement('canvas');
-  c.width = img.width;
-  c.height = img.height;
-  const ctx = c.getContext('2d')!;
-  ctx.drawImage(img, 0, 0);
-  ctx.globalCompositeOperation = 'multiply';
-  ctx.fillStyle = '#465272';
-  ctx.fillRect(0, 0, c.width, c.height);
-  ctx.globalCompositeOperation = 'destination-in';
-  ctx.drawImage(img, 0, 0);
-  return c;
-}
-
-function buildSoftReflection(img: HTMLImageElement): HTMLCanvasElement {
-  const h = Math.round(img.height * 0.6);
-  const c = document.createElement('canvas');
-  c.width = img.width;
-  c.height = h;
-  const ctx = c.getContext('2d')!;
-  ctx.translate(0, h);
-  ctx.scale(1, -1);
-  ctx.drawImage(img, 0, img.height - h, img.width, h, 0, 0, img.width, h);
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  // strong vertical fade + heavy blur: soft golden band, not a readable copy
-  ctx.globalCompositeOperation = 'destination-in';
-  const fade = ctx.createLinearGradient(0, 0, 0, h);
-  fade.addColorStop(0, 'rgba(0,0,0,0.42)');
-  fade.addColorStop(0.6, 'rgba(0,0,0,0.16)');
-  fade.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = fade;
-  ctx.fillRect(0, 0, img.width, h);
-  const soft = document.createElement('canvas');
-  soft.width = c.width + 24;
-  soft.height = c.height + 24;
-  const sctx = soft.getContext('2d')!;
-  sctx.filter = 'blur(9px)';
-  sctx.drawImage(c, 12, 12);
-  return soft;
-}
-
-interface PowerDigit {
-  layer: DigitLayer;
-  unlit: HTMLCanvasElement;
-  dimBody: HTMLCanvasElement;
-  bulbs: HTMLCanvasElement;
-  bulbsAssembly: AssemblyDigit;
-  assembly: AssemblyDigit;
-  reflection: HTMLCanvasElement;
-  reflAnchorY: number;
-}
-
-const powerCache = new WeakMap<DigitLayer, PowerDigit>();
-
-/** Split a marquee digit into its physical frame (kept hue, unlit) and bulbs. */
-function splitBulbs(img: HTMLImageElement): { dimBody: HTMLCanvasElement; bulbs: HTMLCanvasElement } {
-  const w = img.width;
-  const h = img.height;
-  const src = document.createElement('canvas');
-  src.width = w;
-  src.height = h;
-  const sctx = src.getContext('2d')!;
-  sctx.drawImage(img, 0, 0);
-  const data = sctx.getImageData(0, 0, w, h);
-  const px = data.data;
-
-  const dim = document.createElement('canvas');
-  dim.width = w;
-  dim.height = h;
-  const dctx = dim.getContext('2d')!;
-  const dimData = dctx.createImageData(w, h);
-
-  const bulbs = document.createElement('canvas');
-  bulbs.width = w;
-  bulbs.height = h;
-  const bctx = bulbs.getContext('2d')!;
-  const bulbData = bctx.createImageData(w, h);
-
-  for (let i = 0; i < px.length; i += 4) {
-    const r = px[i];
-    const g = px[i + 1];
-    const b = px[i + 2];
-    const a = px[i + 3];
-    const isBulb = a > 70 && Math.min(r, g, b) > 158;
-    if (isBulb) {
-      // bulbs keep their original warm glass pixels
-      bulbData.data[i] = r;
-      bulbData.data[i + 1] = g;
-      bulbData.data[i + 2] = b;
-      bulbData.data[i + 3] = a;
-      // frame gets a dark unlit glass dot in their place (kept hue)
-      dimData.data[i] = 46;
-      dimData.data[i + 1] = 30;
-      dimData.data[i + 2] = 24;
-      dimData.data[i + 3] = a;
-    } else {
-      // physical frame: dark maroon tube / bronze edge — hue preserved
-      dimData.data[i] = Math.round(r * 0.42 + 8);
-      dimData.data[i + 1] = Math.round(g * 0.36 + 6);
-      dimData.data[i + 2] = Math.round(b * 0.36 + 6);
-      dimData.data[i + 3] = a;
-    }
-  }
-  dctx.putImageData(dimData, 0, 0);
-  bctx.putImageData(bulbData, 0, 0);
-  return { dimBody: dim, bulbs };
-}
-
-function canvasToImage(c: HTMLCanvasElement): HTMLImageElement {
-  const img = new Image();
-  img.src = c.toDataURL();
-  return img;
-}
-
-function preparePowerDigit(layer: DigitLayer, index: number): PowerDigit {
-  let p = powerCache.get(layer);
-  if (!p) {
-    const { dimBody, bulbs } = splitBulbs(layer.img);
-    const bulbsLayer: DigitLayer = { img: canvasToImage(bulbs), x: layer.x, y: layer.y };
-    p = {
-      layer,
-      unlit: buildUnlit(layer.img),
-      dimBody,
-      bulbs,
-      bulbsAssembly: prepareAssembly(bulbsLayer, hashSeed('power', 'bulbs', index), 1, 0, 1),
-      // bulb-level progression along the bulb path (x), crisp full scale
-      assembly: prepareAssembly(layer, hashSeed('power', index), 1, 0, 1),
-      reflection: buildSoftReflection(layer.img),
-      reflAnchorY: layer.y + layer.img.height - 26,
-    };
-    powerCache.set(layer, p);
-  }
-  return p;
-}
-
-function drawGlow(
-  ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  radius: number,
-  intensity: number,
-): void {
-  if (intensity <= 0.01) return;
-  const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
-  g.addColorStop(0, `rgba(255,190,90,${0.34 * intensity})`);
-  g.addColorStop(0.55, `rgba(255,150,50,${0.13 * intensity})`);
-  g.addColorStop(1, 'rgba(255,150,50,0)');
-  ctx.fillStyle = g;
-  ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
-}
-
-/* ------------------------------------------------------------------ */
-/* power — energy arrival → bulb progression → stable light → dim      */
-/* ------------------------------------------------------------------ */
-
-/** Light level of digit i at time t (8s loop). */
-function digitLight(t: number, i: number): number {
-  // first digit ignites when the energy pulse arrives (~1.75s)
-  const start = 1.75 + i * 0.55;
-  const ramp = easeOutCubic(seg(t, start, start + 0.55));
-  const dim = seg(t, 7.75, RESET_END);
-  let k = ramp * (1 - dim);
-  // gentle warm-up breath right after ignition — smooth, never twitchy
-  if (ramp > 0 && ramp < 1) {
-    k *= 0.93 + 0.07 * Math.sin(t * 9 + i * 2.1);
-  }
-  return Math.max(0, k);
-}
-
 function renderPower(
   ctx: CanvasRenderingContext2D,
   t: number,
@@ -358,79 +187,13 @@ function renderPower(
   assets: PosterAssets,
 ): void {
   const seed = hashSeed(config.id);
-  const prepared = assets.digits.map((layer, i) => preparePowerDigit(layer, i));
-
   ctx.drawImage(assets.bg, 0, 0, POSTER_W, POSTER_H + 1);
-  if (assets.wire) {
-    ctx.drawImage(assets.wire.img, assets.wire.x, assets.wire.y);
-  }
-  // energy pulse: arrives at ~1.7s, then hands over to the first digit
+  drawBulbs(ctx, config.id, t);
   if (config.wire && t > 0.6 && t < 2.2) {
     drawEnergyFlow(ctx, config.wire, t, seed, { start: 0.6, end: 1.7 });
   }
 
-  const lights = prepared.map((_, i) => digitLight(t, i));
-
-  // physical lamp frame stays visible (dark maroon tubes, bronze edge)
-  for (let i = 0; i < prepared.length; i++) {
-    const p = prepared[i];
-    const kBody = clamp01((lights[i] - 0.25) / 0.75);
-    ctx.save();
-    ctx.globalAlpha = 1 - kBody * 0.85;
-    ctx.drawImage(p.dimBody, p.layer.x, p.layer.y);
-    ctx.restore();
-  }
-
-  // soft golden reflections share the same brightness progress
-  ctx.save();
-  for (let i = 0; i < prepared.length; i++) {
-    const k = lights[i];
-    if (k <= 0.01) continue;
-    const p = prepared[i];
-    ctx.globalAlpha = 0.5 * k;
-    ctx.drawImage(p.reflection, p.layer.x - 12, p.reflAnchorY - 14);
-  }
-  ctx.restore();
-
-  // lit digits: bulbs progress along the digit, then glow + halo
-  for (let i = 0; i < prepared.length; i++) {
-    const k = lights[i];
-    if (k <= 0.004) continue;
-    const p = prepared[i];
-    const cx = p.layer.x + p.layer.img.width / 2;
-    const cy = p.layer.y + p.layer.img.height / 2;
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    drawGlow(ctx, cx, cy, Math.max(p.layer.img.width, p.layer.img.height) * 0.8, k * 0.8);
-    ctx.restore();
-    // bulbs ignite first along the bulb path…
-    drawReveal(ctx, p.bulbsAssembly, k, 0, 0, 1);
-    // …then the tube/frame follows with a short lag to full original texture
-    const kBody = clamp01((k - 0.25) / 0.75);
-    if (kBody > 0.003) {
-      drawReveal(ctx, p.assembly, kBody, 0, 0, 1);
-    }
-  }
-
-  // ambient recovery (clip-light style): once every bulb is lit the whole
-  // scene warms back to the original poster's richness.
-  const ambient = seg(t, 4.5, 5.5) * (1 - seg(t, RESET_START, RESET_END));
-  if (ambient > 0.01) {
-    const bx = prepared[0].layer.x;
-    const bx2 = prepared[prepared.length - 1].layer;
-    const cx = (bx + bx2.x + bx2.img.width) / 2;
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    const g = ctx.createRadialGradient(cx, 520, 0, cx, 520, 780);
-    g.addColorStop(0, `rgba(255,196,96,${0.1 * ambient})`);
-    g.addColorStop(0.6, `rgba(255,170,70,${0.045 * ambient})`);
-    g.addColorStop(1, 'rgba(255,170,70,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, POSTER_W, POSTER_H);
-    ctx.restore();
-  }
-
-  const fwAlpha = seg(t, 4.2, 4.6) * (1 - seg(t, 6.4, 7.6));
+  const fwAlpha = seg(t, 4.85, 5.25) * (1 - seg(t, 6.4, 7.6));
   for (const region of config.skyRegions) {
     drawTwinklingStars(ctx, t, region, seed ^ 0x31, 7, 0.3 + 0.25 * fwAlpha, POSTER_DURATION);
   }
@@ -439,11 +202,11 @@ function renderPower(
   const fwB = assets.fx['fireworks-b'];
   if (fwA && config.skyRegions[0]) {
     const r = config.skyRegions[0];
-    drawFxOnce(ctx, fwA, t, 4.3, r.x, r.y - 10, r.width, r.width * 0.56, fwAlpha * 0.9, 'lighter');
+    drawFxOnce(ctx, fwA, t, 4.85, r.x, r.y - 10, r.width, r.width * 0.56, fwAlpha * 0.9, 'lighter');
   }
   if (fwB && config.skyRegions[1]) {
     const r = config.skyRegions[1];
-    drawFxOnce(ctx, fwB, t, 5.1, r.x, r.y - 8, r.width, r.width * 0.56, fwAlpha * 0.8, 'lighter');
+    drawFxOnce(ctx, fwB, t, 5.55, r.x, r.y - 8, r.width, r.width * 0.56, fwAlpha * 0.8, 'lighter');
   }
   drawConfetti(ctx, t, seed, 9, 0.26 + 0.2 * fwAlpha, POSTER_DURATION);
 }

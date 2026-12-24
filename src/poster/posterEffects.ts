@@ -1,4 +1,5 @@
-import type { Point, Rect, WireConfig } from '../types';
+import type { Point, Rect } from '../types';
+import type { PosterWire } from './types';
 import { cubicBezier, seg, clamp01 } from '../renderer/Timeline';
 import { mulberry32, hashSeed } from '../utils/prng';
 import { softCircleSprite, starSprite } from '../renderer/effects/Particles';
@@ -12,7 +13,7 @@ import { softCircleSprite, starSprite } from '../renderer/effects/Particles';
 /** Moving golden energy pulse along the existing wire path. */
 export function drawEnergyFlow(
   ctx: CanvasRenderingContext2D,
-  wire: WireConfig,
+  wire: PosterWire,
   t: number,
   seed: number,
   window: { start: number; end: number } = { start: 0.8, end: 2.6 },
@@ -26,18 +27,24 @@ export function drawEnergyFlow(
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
   const head = travel;
+  const pointAt = (u: number): Point => {
+    const { from, cp1, cp2, joint, cp3, cp4, to } = wire;
+    return u < 0.5
+      ? cubicBezier(from, cp1, cp2, joint, u * 2)
+      : cubicBezier(joint, cp3, cp4, to, u * 2 - 1);
+  };
   // trail
   for (let i = 0; i < 18; i++) {
     const u = head - (0.3 * i) / 18;
     if (u <= 0) break;
-    const p = cubicBezier(wire.from, wire.cp1, wire.cp2, wire.to, u);
+    const p = pointAt(u);
     const k = 1 - i / 18;
     const size = 6 + 14 * k;
     ctx.globalAlpha = 0.5 * k * k;
     ctx.drawImage(soft, p.x - size / 2, p.y - size / 2, size, size);
   }
   // head
-  const hp = cubicBezier(wire.from, wire.cp1, wire.cp2, wire.to, head);
+  const hp = pointAt(head);
   const hs = 26 + 4 * Math.sin(t * 18);
   ctx.globalAlpha = 0.85;
   ctx.drawImage(soft, hp.x - hs / 2, hp.y - hs / 2, hs, hs);
@@ -47,7 +54,7 @@ export function drawEnergyFlow(
   // sparse sparks along travelled path
   for (let i = 0; i < 8; i++) {
     const u = rnd() * head;
-    const p = cubicBezier(wire.from, wire.cp1, wire.cp2, wire.to, u);
+    const p = pointAt(u);
     const drift = ((t * (0.4 + rnd() * 0.6)) + rnd() * 8) % 1;
     const s = 3 + rnd() * 4;
     ctx.globalAlpha = (1 - drift) * 0.6;

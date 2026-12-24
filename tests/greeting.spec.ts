@@ -30,43 +30,41 @@ test.describe('Tiger Head 2027 Poster — formation animation', () => {
     await expect(page.locator('.preview-stage canvas, .preview-stage video').first()).toBeVisible();
   });
 
-  test('dry battery: 2027 is NOT fully lit at frame 0, lights up progressively', async ({ page }) => {
-    // digit 0 (the first "2") region in the 1920x1080 design space
-    const region = { x: 675, y: 230, w: 400, h: 570 };
-    const read = async (t: number): Promise<number> => {
-      await page.goto(`/?poster=dry-batteries&t=${t}`);
-      await page.waitForSelector('.preview-stage canvas', { timeout: 20000 });
-      await page.waitForTimeout(1100);
-      return page.locator('.preview-stage canvas').evaluate(
-        (el, args) => {
+  for (const [id, first, last, rim] of [
+    ['dry-batteries', [794, 634], [1710, 666], [895, 270]],
+    ['automotive-batteries', [794, 634], [1710, 666], [895, 270]],
+    ['portable-power-stations', [858, 620], [1718, 652], [950, 270]],
+  ] as const) {
+    test(id + ' keeps its frame lit while bulbs switch on in sequence', async ({ page }) => {
+      const read = async (t: number) => {
+        await page.goto('./?poster=' + id + '&t=' + t);
+        const canvas = page.locator('.preview-stage canvas');
+        await expect.poll(() => canvas.evaluate(el => {
+          const c = el as HTMLCanvasElement;
+          return c.getContext('2d')!.getImageData(10, 10, 1, 1).data[3];
+        })).toBe(255);
+        return canvas.evaluate((el, points) => {
           const c = el as HTMLCanvasElement;
           const ctx = c.getContext('2d')!;
-          const sx = c.width / 1920;
-          const sy = c.height / 1080;
-          const d = ctx.getImageData(args.x * sx, args.y * sy, args.w * sx, args.h * sy).data;
-          let sum = 0;
-          let n = 0;
-          for (let i = 0; i < d.length; i += 4) {
-            sum += (d[i] + d[i + 1] + d[i + 2]) / 3;
-            n++;
-          }
-          return sum / n;
-        },
-        { x: region.x, y: region.y, w: region.w, h: region.h },
-      );
-    };
-
-    const b0 = await read(0);
-    const bMid = await read(2.3);
-    const bLate = await read(5);
-
-    // frame 0: dark outline only — must be far darker than the lit state
-    expect(b0, 'frame 0 must not contain a fully lit digit').toBeLessThan(bLate * 0.55);
-    // mid frame: forming started but not complete
-    expect(bMid, 'mid frame should show partial formation').toBeGreaterThan(b0 * 1.15);
-    // lit frame: near original poster brightness
-    expect(bLate, 'lit frame should reach poster brightness').toBeGreaterThan(90);
-  });
+          return points.map(([x, y]) => {
+            const px = ctx.getImageData(x * c.width / 1920, y * c.height / 1080, 1, 1).data;
+            return (px[0] + px[1] + px[2]) / 3;
+          });
+        }, [first, last, rim]);
+      };
+      const [off, mid, on] = [0, 2.4, 5];
+      const start = await read(off);
+      const partial = await read(mid);
+      const full = await read(on);
+      expect(start[2]).toBeGreaterThan(65);
+      expect(start[0]).toBeLessThan(165);
+      expect(partial[0]).toBeGreaterThan(220);
+      expect(partial[1]).toBeLessThan(165);
+      expect(full[1]).toBeGreaterThan(220);
+      expect(Math.abs(full[2] - start[2])).toBeLessThan(5);
+      expect(Math.abs(partial[2] - start[2])).toBeLessThan(5);
+    });
+  }
 
   test('every poster renders a non-blank frame at t=4.8', async ({ page }) => {
     for (const pid of [

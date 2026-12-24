@@ -54,6 +54,13 @@ interface PosterMeta {
 
 /** Load the layered assets for one poster (bg + digit layers + wire). */
 export async function loadPosterAssets(config: PosterConfig): Promise<PosterAssets> {
+  if (config.effect === 'power') {
+    const [bg, fx] = await Promise.all([
+      loadImageRetried(withBase(config.posterImage), 2),
+      Promise.all((config.fx ?? []).map(async name => [name, await loadFx(name)] as const)),
+    ]);
+    return { bg, digits: [], fx: Object.fromEntries(fx) };
+  }
   const metaUrl = withBase(`assets/posters/digits/${config.id}-meta.json`);
   const metaRes = await fetch(metaUrl);
   if (!metaRes.ok) throw new Error(`分层信息缺失: ${metaRes.status}`);
