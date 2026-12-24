@@ -8,7 +8,7 @@ import { drawFxOnce, drawFxLoop } from './fxSprites';
 import { fxLumaCanvas, type FxSprite } from './fxSprites';
 import { seg, clamp01, easeOutCubic, easeInOutCubic } from '../renderer/Timeline';
 import { hashSeed, mulberry32 } from '../utils/prng';
-import { softCircleSprite, starSprite } from '../renderer/effects/Particles';
+import { softCircleSprite, starSprite, cloudPuffSprites } from '../renderer/effects/Particles';
 
 export { POSTER_W, POSTER_H };
 /** 8-second loop: 0–0.6 setup · 0.6–1.5 activate · 1.5–4.2 form · 4.2–7.7 hold · 7.7–8 quick soft out */
@@ -377,8 +377,95 @@ function renderPower(
 }
 
 /* ------------------------------------------------------------------ */
-/* cloud — wind from the fan gathers clouds into the 2027              */
+/* cloud — fog bank covers the digits, wind blows it away to reveal them */
 /* ------------------------------------------------------------------ */
+
+interface FogBlob {
+  x: number;
+  y: number;
+  scale: number;
+  sprite: number;
+  threshold: number;
+  swayPhase: number;
+  swayAmp: number;
+  flyAngle: number;
+  flySpeed: number;
+  spin: number;
+  stagger: number;
+}
+
+let fogFieldCache: FogBlob[] | null = null;
+
+function buildFogField(seed: number): FogBlob[] {
+  if (fogFieldCache) return fogFieldCache;
+  const rnd = mulberry32(hashSeed(seed, 'fog'));
+  const blobs: FogBlob[] = [];
+  // cover the digit region (x 760–1980, y 120–620) with overlapping puffs
+  const cols = 9;
+  const rows = 4;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const x = 760 + (c / (cols - 1)) * 1180 + (rnd() - 0.5) * 90;
+      const y = 160 + (r / (rows - 1)) * 420 + (rnd() - 0.5) * 70;
+      const xnorm = clamp01((x - 760) / 1180);
+      blobs.push({
+        x,
+        y,
+        scale: 1.6 + rnd() * 1.4,
+        sprite: Math.floor(rnd() * 3),
+        threshold: xnorm * 0.82 + rnd() * 0.14,
+        swayPhase: rnd() * Math.PI * 2,
+        swayAmp: 2 + rnd() * 3,
+        flyAngle: -0.28 + rnd() * 0.5,
+        flySpeed: 700 + rnd() * 620,
+        spin: (rnd() - 0.5) * 1.2,
+        stagger: (1 - xnorm) * 0.55,
+      });
+    }
+  }
+  // extra wisps filling gaps
+  for (let i = 0; i < 12; i++) {
+    const x = 780 + rnd() * 1150;
+    const y = 150 + rnd() * 440;
+    const xnorm = clamp01((x - 760) / 1180);
+    blobs.push({
+      x,
+      y,
+      scale: 0.8 + rnd() * 0.9,
+      sprite: Math.floor(rnd() * 3),
+      threshold: xnorm * 0.82 + rnd() * 0.14,
+      swayPhase: rnd() * Math.PI * 2,
+      swayAmp: 1.5 + rnd() * 2.5,
+      flyAngle: -0.3 + rnd() * 0.55,
+      flySpeed: 640 + rnd() * 560,
+      spin: (rnd() - 0.5) * 1.4,
+      stagger: (1 - xnorm) * 0.55,
+    });
+  }
+  fogFieldCache = blobs;
+  return blobs;
+}
+
+function drawFogBlob(
+  ctx: CanvasRenderingContext2D,
+  sprite: HTMLCanvasElement,
+  b: FogBlob,
+  x: number,
+  y: number,
+  scale: number,
+  alpha: number,
+  rotation: number,
+): void {
+  if (alpha <= 0.01) return;
+  const w = sprite.width * scale;
+  const h = sprite.height * scale;
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, Math.max(0, alpha));
+  ctx.translate(x, y);
+  if (rotation) ctx.rotate(rotation);
+  ctx.drawImage(sprite, -w / 2, -h / 2, w, h);
+  ctx.restore();
+}
 
 function renderCloud(
   ctx: CanvasRenderingContext2D,
@@ -388,49 +475,62 @@ function renderCloud(
 ): void {
   const seed = hashSeed(config.id);
   ctx.drawImage(assets.bg, 0, 0, POSTER_W, POSTER_H + 1);
+  const sprites = cloudPuffSprites();
+  const blobs = buildFogField(seed);
 
-  // airflow out of the fan outlet, drawn above the background
+  // cloud digits live under the fog — revealed as it blows away
+  const exitK = easeInOutCubic(seg(t, 7.0, RESET_END));
+  for (let i = 0; i < assets.digits.length; i++) {
+    const layer = assets.digits[i];
+    const sway = Math.sin((t / POSTER_DURATION) * Math.PI * 2 + i * 1.3) * 2.4;
+    const xOff = exitK * (240 + i * 30);
+    const alpha = 1 - exitK;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(layer.img, layer.x + xOff, layer.y + sway);
+    ctx.restore();
+  }
+
+  // fog bank: arrival (7.0–7.97 from the left) → cover → erosion (1.4–3.4)
+  const erosion = easeOutCubic(seg(t, 1.4, 3.4));
+  for (const b of blobs) {
+    const sprite = sprites[b.sprite];
+    // arrival: slide in from the left with stagger, then stay as the new cover
+    const arriveK = easeOutCubic(seg(t, 6.9 + b.stagger * 0.4, 7.45 + b.stagger * 0.4));
+    if (t >= 6.9) {
+      const ax = b.x - (1 - arriveK) * 760;
+      drawFogBlob(ctx, sprite, b, ax, b.y, b.scale, Math.max(0.15, arriveK) * 0.97, 0);
+      continue;
+    }
+    if (erosion <= b.threshold) {
+      // covered state: gentle billow
+      const sx = b.x + Math.sin(t * 0.8 + b.swayPhase) * b.swayAmp;
+      const sy = b.y + Math.cos(t * 0.6 + b.swayPhase * 1.3) * b.swayAmp * 0.6;
+      drawFogBlob(ctx, sprite, b, sx, sy, b.scale, 0.97, 0);
+    } else {
+      // blown away: accelerate right + up, fade out
+      const age = erosion - b.threshold;
+      const k = age / 0.5;
+      if (k >= 1) continue;
+      const dist = b.flySpeed * age * (1 + age * 2.6);
+      const x = b.x + Math.cos(b.flyAngle) * dist + k * k * 130;
+      const y = b.y + Math.sin(b.flyAngle) * dist - k * k * 60;
+      const alpha = (1 - k) * (1 - k) * 0.96;
+      drawFogBlob(ctx, sprite, b, x, y, b.scale * (1 + k * 0.7), alpha, b.spin * k);
+    }
+  }
+
+  // clean airflow lines from the fan outlet
   if (config.fanOutlet && config.windRegion) {
     const windEnv = seg(t, 0.6, 1.2) * (1 - seg(t, 2.9, 3.6));
     if (windEnv > 0.01) {
       drawWindStreaks(ctx, t, config.fanOutlet, config.windRegion, windEnv, seed);
     }
   }
-  // thin ambient wisps keep the sky alive
-  if (config.cloudRegion) {
-    drawCloudWisps(ctx, t, config.cloudRegion, seed, POSTER_DURATION);
-  }
-
-  const reset = seg(t, RESET_START, RESET_END);
-  const prepared = assets.digits.map((layer, i) => ({
-    d: prepareAssembly(layer, hashSeed(seed, 'cloud', i), 1, 0, 0.6),
-    i,
-  }));
-
-  for (const { d, i } of prepared) {
-    const formStart = 1.5 + i * 0.55;
-    const form = easeOutCubic(seg(t, formStart, formStart + 1.4));
-    // whole-digit drift: slight approach from the left while forming,
-    // gentle sway in hold (period matches the 8s loop)
-    let xOff = (1 - form) * -110 + Math.sin((t / POSTER_DURATION) * Math.PI * 2 + i * 1.4) * 2.5;
-    const yOff = Math.cos((t / POSTER_DURATION) * Math.PI * 2 + i * 1.9) * 1.8;
-    let p = form;
-    // scattered wisps also fade in from zero → loop closes at t=0
-    let alpha = 0.12 * seg(t, 0, 0.6) + 0.88 * form;
-    if (reset > 0) {
-      // wind keeps pushing right: loosen and drift away
-      const k = easeInOutCubic(reset);
-      p = form * (1 - k);
-      xOff += k * 170;
-      alpha *= 1 - k;
-    }
-    drawReveal(ctx, d, p, xOff, yOff, alpha);
-  }
 
   const fwAlpha = seg(t, 4.2, 4.6) * (1 - seg(t, 6.4, 7.6));
   for (const region of config.skyRegions) {
     drawTwinklingStars(ctx, t, region, seed ^ 0x55, 6, 0.28 + 0.22 * fwAlpha, POSTER_DURATION);
-    drawFireworks(ctx, t, 4.2, 6.8, region, seed, clamp01(fwAlpha) * 0.5);
   }
   drawConfetti(ctx, t, seed, 9, 0.24 + 0.18 * fwAlpha, POSTER_DURATION);
 }
