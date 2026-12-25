@@ -1,8 +1,6 @@
 export type Lang = 'zh' | 'en';
 
 export const STRINGS: Record<string, { zh: string; en: string }> = {
-  appTitle: { zh: '2027 New Year Greeting Maker', en: '2027 New Year Greeting Maker' },
-  appSubtitle: { zh: '2027新年贺卡生成器', en: 'Tiger Head Battery Greeting Card Maker' },
   step1: { zh: 'Step 1 · 选择产品类别', en: 'Step 1 · Choose a Category' },
   step2: { zh: 'Step 2 · 选择产品型号', en: 'Step 2 · Choose a Product' },
   step3: { zh: 'Step 3 · 下载新年贺卡', en: 'Step 3 · Download Your Greeting' },

@@ -23,7 +23,10 @@ function regionBrightness(
 test.describe('Tiger Head 2027 Poster — formation animation', () => {
   test('loads with six posters and default preview', async ({ page }) => {
     await page.goto('/');
-    await expect(page.getByText('2027新年贺卡生成器')).toBeVisible();
+    const header = page.getByRole('banner');
+    await expect(header.getByRole('img')).toBeVisible();
+    await expect(header).not.toContainText(/2027 New Year Greeting Maker|2027新年贺卡生成器/);
+    await expect(header.getByRole('button')).toBeVisible();
     for (const name of CATEGORIES) {
       await expect(page.getByRole('button', { name: new RegExp(name) }).first()).toBeVisible();
     }

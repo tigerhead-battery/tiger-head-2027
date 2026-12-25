@@ -18,12 +18,7 @@ export function Header({ lang }: Props): React.ReactElement {
           src={`${base}/assets/brand/logo-strip.png`}
           alt="Tiger Head Battery 虎头牌"
         />
-        <div className="app-header__titles">
-          <span className="app-header__title">{tr(lang, 'appTitle')}</span>
-          <span className="app-header__subtitle">{tr(lang, 'appSubtitle')}</span>
-        </div>
       </div>
-      <div className="app-header__spacer" />
       <div className="app-header__actions">
         <Button size="middle" onClick={() => setHelpOpen(true)}>
           {tr(lang, 'help')}
